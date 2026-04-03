@@ -1,0 +1,2024 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © HeWhoMustNotBeNamed
+//                                       ░▒             
+//                                  ▒▒▒   ▒▒      
+//                              ▒▒▒▒▒     ▒▒      
+//                      ▒▒▒▒▒▒▒░     ▒     ▒▒          
+//                  ▒▒▒▒▒▒           ▒     ▒▒          
+//             ▓▒▒▒       ▒        ▒▒▒▒▒▒▒▒▒▒▒  
+//   ▒▒▒▒▒▒▒▒▒▒▒ ▒        ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒         
+//   ▒  ▒       ░▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░        
+//   ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒░▒▒▒▒▒▒▒▒         
+//   ▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒ ▒▒                       
+//    ▒▒▒▒▒         ▒▒▒▒▒▒▒                            
+//                 ▒▒▒▒▒▒▒▒▒                           
+//                ▒▒▒▒▒ ▒▒▒▒▒                          
+//               ░▒▒▒▒   ▒▒▒▒▓      ████████╗██████╗ ███████╗███╗   ██╗██████╗  ██████╗ ███████╗ ██████╗ ██████╗ ██████╗ ███████╗
+//              ▓▒▒▒▒     ▒▒▒▒      ╚══██╔══╝██╔══██╗██╔════╝████╗  ██║██╔══██╗██╔═══██╗██╔════╝██╔════╝██╔═══██╗██╔══██╗██╔════╝
+//              ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒        ██║   ██████╔╝█████╗  ██╔██╗ ██║██║  ██║██║   ██║███████╗██║     ██║   ██║██████╔╝█████╗ 
+//             ▒▒▒▒▒       ▒▒▒▒▒       ██║   ██╔══██╗██╔══╝  ██║╚██╗██║██║  ██║██║   ██║╚════██║██║     ██║   ██║██╔═══╝ ██╔══╝  
+//            ▒▒▒▒▒         ▒▒▒▒▒      ██║   ██║  ██║███████╗██║ ╚████║██████╔╝╚██████╔╝███████║╚██████╗╚██████╔╝██║     ███████╗
+//             ▒▒             ▒                        
+//@version=5
+indicator("Next Pivot Projection [Trendoscope]", "NPP[Trendoscope]", overlay=true, max_lines_count = 500, max_labels_count = 500)
+import HeWhoMustNotBeNamed/mZigzag/12 as zg
+import HeWhoMustNotBeNamed/enhanced_ta/14 as eta
+import HeWhoMustNotBeNamed/arrays/1 as pa
+length = input.int(8, 'Length', group='Zigzag', display = display.none)
+oscillatorType = input.string("rsi", title="Oscillator", inline="osc", options=["cci", "cmo", "cog", "mfi", "roc", "rsi"],
+                     group='Oscillator', display = display.none)
+oscLength = input.int(14, title="", inline="osc", group='Oscillator', display = display.none)
+supertrendLength = input.int(5, 'History', inline='st', group='Supertrend', display = display.none)
+drawSupertrend = input.bool(false, "Draw Zigzag Supertrend", inline='st2', group='Supertrend', display = display.none)
+
+showTable = input.bool(false, 'Detailed Stats', inline='txt', group = 'Stats and Display', display = display.none)
+txtSize = input.string(size.tiny, '', [size.tiny, size.small, size.normal, size.large, size.huge],
+                         inline='txt', group = 'Stats and Display', display = display.none)
+txtColor = input.color(color.white, '', inline='txt', group = 'Stats and Display', display = display.none)
+
+showPivotLines = input.bool(true, 'Pivot Lines', inline='pli', group = 'Stats and Display', display = display.none)
+showPivotLabel = input.bool(false, 'Pivot Label', inline='pla', group = 'Stats and Display', display = display.none)
+fillAreas = input.bool(true, 'Fill Bullish/Bearish Sentiments', inline='fil', group = 'Stats and Display', display = display.none)
+increment(mtx, row, col, val=1)=>matrix.set(mtx, row, col, matrix.get(mtx, row, col)+val)
+gettrendindex(int price, int osc, int trend)=>
+    trendFactor = trend > 0 ? 0 : 1
+    priceFactor = math.abs(price) > 1? 1 : 0
+    oscFactor = math.abs(osc) > 1? 1 : 0
+    trendFactor*4 + priceFactor*2 + oscFactor
+
+
+getSentimentDetails(pDir, oDir, sDir) =>
+    sentiment = pDir == oDir ? sDir == pDir or sDir * 2 == -pDir ? -sDir : sDir * 4 : sDir == pDir or sDir == -oDir ? 0 : (math.abs(oDir) > math.abs(pDir) ? sDir : -sDir) * (sDir == oDir ? 2 : 3)
+    sentimentSymbol = sentiment == 4 ? '⬆' : sentiment == -4 ? '⬇' : sentiment == 3 ? '↗' : sentiment == -3 ? '↘' : sentiment == 2 ? '⤴' : sentiment == -2 ? '⤵' : sentiment == 1 ? '⤒' : sentiment == -1 ? '⤓' : '▣'
+    sentimentColor = sentiment == 4 ? color.green : sentiment == -4 ? color.red : sentiment == 3 ? color.lime : sentiment == -3 ? color.orange : sentiment == 2 ? color.rgb(202, 224, 13, 0) : sentiment == -2 ? color.rgb(250, 128, 114, 0) : color.silver
+    sentimentLabel = math.abs(sentiment) == 4 ? 'C' : math.abs(sentiment) == 3 ? 'H' : math.abs(sentiment) == 2 ? 'D' : 'I'
+    [sentimentSymbol, sentimentLabel, sentimentColor]
+
+
+getStatus(int trendIndex, int pivotDir)=>
+    trendFactor = int(trendIndex/4)
+    remainder = trendIndex % 4
+    priceFactor = int(remainder/2)+1
+    oscFactor = (remainder % 2)+1
+    trendChar = (trendFactor == 0)? 'U' : 'D'
+    priceChar = pivotDir > 0? (priceFactor == 2? 'HH' : 'LH') : (priceFactor == 2? 'LL' : 'HL')
+    oscChar = pivotDir > 0? (oscFactor == 2? 'HH' : 'LH') : (oscFactor == 2? 'LL' : 'HL')
+    trendChar + ' - ' + priceChar + '/'+oscChar
+
+draw_zg_line(idx1, idx2, zigzaglines, zigzaglabels, valueMatrix, directionMatrix, ratioMatrix,  divergenceMatrix, doubleDivergenceMatrix,
+                                         barArray, trendArray, lineColor, lineWidth, lineStyle) =>
+    if matrix.rows(valueMatrix) > 2
+        idxLen1 = matrix.rows(valueMatrix)-idx1
+        idxLen2 = matrix.rows(valueMatrix)-idx2
+        lastValues = matrix.row(valueMatrix, idxLen1)
+        llastValues = matrix.row(valueMatrix, idxLen2)
+        
+        lastDirections = matrix.row(directionMatrix, idxLen1)
+        lastRatios = matrix.row(ratioMatrix, idxLen1)
+        lastDivergence = matrix.row(divergenceMatrix, idxLen1)
+        lastDoubleDivergence = matrix.row(doubleDivergenceMatrix, idxLen1)
+
+        y1 = array.get(lastValues, 0)
+        y2 = array.get(llastValues, 0)
+        x1 = array.get(barArray, idxLen1)
+        x2 = array.get(barArray, idxLen2)
+        zline = line.new(x1=x1, y1=y1, x2=x2, y2=y2, color=lineColor, width=lineWidth, style=lineStyle)
+        currentDir = y1 > y2? 1 : -1
+        
+        priceDir = array.get(lastDirections, 0)
+        oscDir = array.get(lastDirections, 1)
+        trendDir = array.get(trendArray, idxLen1)
+        trendIndex = gettrendindex(priceDir, oscDir, trendDir)
+        trendLabel = getStatus(trendIndex, currentDir)
+        [sentimentSymbol, sentimentLabel, sentimentColor] = getSentimentDetails(priceDir, oscDir, trendDir)
+
+        labelStyle = currentDir > 0? label.style_label_down : label.style_label_up
+        zlabel = showPivotLabel ? label.new(x=x1, y=y1, yloc=yloc.price, color=sentimentColor, style=labelStyle, text=sentimentSymbol + ' ' + trendLabel, 
+                                     textcolor=color.black, size = size.small, tooltip=sentimentLabel) : na
+        if array.size(zigzaglines) > 0
+            lastLine = array.get(zigzaglines, array.size(zigzaglines)-1)
+            if line.get_x2(lastLine) == x2 and line.get_x1(lastLine) <= x1
+                pa.pop(zigzaglines)
+                pa.pop(zigzaglabels)
+        
+        pa.push(zigzaglines, zline, 500)
+        pa.push(zigzaglabels, zlabel, 500)
+
+draw(matrix<float> valueMatrix, matrix<int> directionMatrix, matrix<float> ratioMatrix,  matrix<int> divergenceMatrix, matrix<int> doubleDivergenceMatrix, array<int> barArray, array<int> trendArray,
+                 bool newZG, bool doubleZG, color lineColor = color.blue, int lineWidth = 1, string lineStyle = line.style_solid)=>
+    var zigzaglines = array.new_line(0)
+    var zigzaglabels = array.new_label(0)
+    if(newZG)
+        if doubleZG
+            draw_zg_line(2, 3, zigzaglines, zigzaglabels, valueMatrix, directionMatrix, ratioMatrix, divergenceMatrix, doubleDivergenceMatrix, barArray, trendArray,
+                             lineColor, lineWidth, lineStyle)
+
+        if matrix.rows(valueMatrix) >= 2
+            draw_zg_line(1, 2, zigzaglines, zigzaglabels, valueMatrix, directionMatrix, ratioMatrix,  divergenceMatrix, doubleDivergenceMatrix, barArray, trendArray,
+                             lineColor, lineWidth, lineStyle)
+    [valueMatrix, directionMatrix, ratioMatrix, divergenceMatrix, doubleDivergenceMatrix, barArray, zigzaglines, zigzaglabels]
+
+    
+
+indicatorHigh = array.new_float()
+indicatorLow = array.new_float()
+indicatorLabels = array.new_string()
+
+[oscHigh, _, _] = eta.oscillator(oscillatorType, oscLength, oscLength, oscLength, high)
+[oscLow, _, _] = eta.oscillator(oscillatorType, oscLength, oscLength, oscLength, low)
+array.push(indicatorHigh, math.round(oscHigh,2))
+array.push(indicatorLow, math.round(oscLow,2))
+array.push(indicatorLabels, oscillatorType+str.tostring(oscLength))
+
+
+[valueMatrix, directionMatrix, ratioMatrix, divergenceMatrix, doubleDivergenceMatrix, barArray, trendArray, supertrendDir, supertrend, newZG, doubleZG] = 
+                                                         zg.calculate(length, array.from(high, low), indicatorHigh, indicatorLow, supertrendLength = supertrendLength)
+
+nextDirection = matrix.rows(directionMatrix) > 0? matrix.row(directionMatrix, matrix.rows(directionMatrix)-1) : array.new_int()
+lastDirection = matrix.rows(directionMatrix) > 1? matrix.row(directionMatrix, matrix.rows(directionMatrix)-2) : array.new_int()
+llastDirection = matrix.rows(directionMatrix) > 2? matrix.row(directionMatrix, matrix.rows(directionMatrix)-3) : array.new_int()
+lllastDirection = matrix.rows(directionMatrix) > 3? matrix.row(directionMatrix, matrix.rows(directionMatrix)-4) : array.new_int()
+
+var pivotHighStats = matrix.new<int>(64, 3, 0)
+var pivotLowStats = matrix.new<int>(64, 3, 0)
+
+var pivotHighRatios = matrix.new<float>(64, 3, 0)
+var pivotLowRatios = matrix.new<float>(64, 3, 0)
+
+var pivotHighBars = matrix.new<float>(64, 3, 0)
+var pivotLowBars = matrix.new<float>(64, 3, 0)
+
+currentTotalTrendIndex = 0
+nextTotalTrendIndex = 0
+currentDir = matrix.rows(directionMatrix) > 0? matrix.get(directionMatrix, matrix.rows(directionMatrix)-1, 0) : 0
+
+currentPDir = lastDirection.size() > 0 ? lastDirection.first() : na
+changePriceDirection = ta.change(math.sign(currentPDir))
+if(array.size(lllastDirection) > 0)
+    priceDirection = array.get(lastDirection, 0)
+    priceRatio = matrix.get(ratioMatrix, matrix.rows(ratioMatrix)-2, 0)
+
+    numberOfBars = array.get(barArray, array.size(barArray)-2) - array.get(barArray, array.size(barArray)-3)
+    currentPriceDirection = array.get(lastDirection, 0)
+    currentOscDirection = array.get(lastDirection, 1)
+    currentTrend = array.get(trendArray, array.size(trendArray)-2)
+
+    nextPriceDirection = array.get(nextDirection, 0)
+    nextOscDirection = array.get(nextDirection, 1)
+    nextTrend = array.get(trendArray, array.size(trendArray)-1)
+
+    lastPriceDirection = array.get(llastDirection, 0)
+    lastOscDirection = array.get(llastDirection, 1)
+    lastTrend = array.get(trendArray, array.size(trendArray)-3)
+
+    llastPriceDirection = array.get(lllastDirection, 0)
+    llastOscDirection = array.get(lllastDirection, 1)
+    llastTrend = array.get(trendArray, array.size(trendArray)-4)
+
+    colLast = math.abs(priceDirection) %2
+
+    nextTrendIndex = gettrendindex(nextPriceDirection, nextOscDirection, nextTrend)
+    currentTrendIndex = gettrendindex(currentPriceDirection, currentOscDirection, currentTrend)
+    lastTrendIndex = gettrendindex(lastPriceDirection, lastOscDirection, lastTrend)
+    llastTrendIndex = gettrendindex(llastPriceDirection, llastOscDirection, llastTrend)
+
+    totalIndex = lastTrendIndex*8 + llastTrendIndex
+    currentTotalTrendIndex := currentTrendIndex*8 + lastTrendIndex
+    nextTotalTrendIndex := nextTrendIndex*8 + currentTrendIndex
+
+    matrixToSet = math.sign(priceDirection) > 0? pivotHighStats : pivotLowStats
+    ratioMatrixToSet = math.sign(priceDirection) > 0? pivotHighRatios : pivotLowRatios
+    barMatrixToSet = math.sign(priceDirection) > 0? pivotHighBars : pivotLowBars
+
+    if(not na(currentPDir) and changePriceDirection != 0)
+        increment(matrixToSet, totalIndex, colLast)
+        increment(ratioMatrixToSet, totalIndex, colLast, priceRatio)
+        increment(barMatrixToSet, totalIndex, colLast, numberOfBars)
+
+        increment(matrixToSet, totalIndex, 2)
+        increment(ratioMatrixToSet, totalIndex, 2, priceRatio)
+        increment(barMatrixToSet, totalIndex, 2, numberOfBars)
+
+
+var float hhValue = na
+var float lhValue = na
+
+var float llValue = na
+var float hlValue = na
+
+var float hhProbability = na
+var float llProbability = na
+
+var float htRatio = na
+var float ltRatio = na
+if(array.size(barArray) > 10)
+    currentBar = array.get(barArray, array.size(barArray)-1)
+    lastBar = array.get(barArray, array.size(barArray)-2)
+    currentPrice = matrix.get(valueMatrix, matrix.rows(valueMatrix)-1, 0)
+    lastPrice = matrix.get(valueMatrix, matrix.rows(valueMatrix)-2, 0)
+    llastPrice = matrix.get(valueMatrix, matrix.rows(valueMatrix)-3, 0)
+    startRow = 2
+    var statsTable = showTable ? table.new(position=position.top_right, columns=10, rows=64+startRow, border_color = color.black, border_width = 2) : na
+    
+    phSortIndices = array.sort_indices(matrix.col(pivotHighStats, 2), order.descending)
+    
+    phColStart = currentDir > 0 ? 0 : 5
+    
+    if(showTable)
+        table.clear(statsTable, 0, 0, 9, 64+startRow-1)
+        table.cell(statsTable, phColStart, 0, 'Pivot High Projection', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, phColStart, 1, 'Last Two Pivots', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, phColStart+2, 1, 'HH', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, phColStart+3, 1, 'LH', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, phColStart+4, 1, 'T', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.merge_cells(statsTable, phColStart, 0, phColStart+4, 0)
+        table.merge_cells(statsTable, phColStart, 1, phColStart+1, 1)
+
+    hlr = startRow
+    for i=0 to 63
+        si = array.get(phSortIndices, i)
+        lastTrendIndex = int(si/8)
+        llastTrendIndex = si%8
+
+        lastPivotStatus = getStatus(lastTrendIndex, -1)
+        llastPivotStatus = getStatus(llastTrendIndex, 1)
+        hhStats = matrix.get(pivotHighStats, si, 0)
+        lhStats = matrix.get(pivotHighStats, si, 1)
+        tStats = matrix.get(pivotHighStats, si, 2)
+
+        hhRatio = math.round(matrix.get(pivotHighRatios, si, 0)/hhStats, 3)
+        lhRatio = math.round(matrix.get(pivotHighRatios, si, 1)/lhStats, 3)
+        tRatio = math.round(matrix.get(pivotHighRatios, si, 2)/tStats, 3)
+
+        hhBars = math.round(matrix.get(pivotHighBars, si, 0)/hhStats)
+        lhBars = math.round(matrix.get(pivotHighBars, si, 1)/lhStats)
+        tBars = math.round(matrix.get(pivotHighBars, si, 2)/tStats)
+        highlight = math.sign(currentDir) < 0 ? nextTotalTrendIndex == si  : currentTotalTrendIndex == si
+
+        hhTooltip = 'Average Ratio - '+str.tostring(hhRatio)+'\n'+'Average Bars - '+str.tostring(hhBars)
+        lhTooltip = 'Average Ratio - '+str.tostring(lhRatio)+'\n'+'Average Bars - '+str.tostring(lhBars)
+        tTooltip = 'Average Ratio - '+str.tostring(tRatio)+'\n'+'Average Bars - '+str.tostring(tBars)
+
+        if(highlight)
+            var line hhLine = na
+            var line lhLine = na
+            var line tLine = na
+            var label hhLabel = na
+            var label lhLabel = na
+            var label tLabel = na
+
+            line.delete(hhLine)
+            line.delete(lhLine)
+            line.delete(tLine)
+            label.delete(hhLabel)
+            label.delete(lhLabel)
+            label.delete(tLabel)
+            
+            x1 = math.sign(currentDir) < 0 ? currentBar : lastBar
+            hhX2 = x1 + hhBars
+            lhX2 = x1 + lhBars
+            tX2 = x1 + tBars
+
+            y1 = math.sign(currentDir) < 0 ? currentPrice : lastPrice
+            prev = math.sign(currentDir) < 0 ? lastPrice : llastPrice
+            hhY2 = math.round_to_mintick(y1 + math.abs(y1-prev)*hhRatio)
+            lhY2 = math.round_to_mintick(y1 + math.abs(y1-prev)*lhRatio)
+            tY2 = math.round_to_mintick(y1 + math.abs(y1-prev)*tRatio)
+            hhLine := line.new(x1, y1, hhX2, hhY2, xloc=xloc.bar_index, color=color.green, style=line.style_arrow_right)
+            lhLine := line.new(x1, y1, lhX2, lhY2, xloc=xloc.bar_index, color=color.lime, style=line.style_arrow_right)
+            tLine := line.new(x1, y1, tX2, tY2, xloc=xloc.bar_index, color=color.yellow, style=line.style_arrow_right)
+
+            hhPercent = str.tostring(hhStats*100/tStats, format.percent)
+            lhPercent = str.tostring(lhStats*100/tStats, format.percent)
+            hhText = 'Number of Historical References :'+str.tostring(hhStats)+'/'+str.tostring(tStats)+
+                         '\nProbability of Higher High :'+hhPercent+
+                         '\nAverage Higher High Ratio :'+str.tostring(hhRatio) +
+                         '\nAverage Higher High Bars :'+str.tostring(hhBars)
+            lhText = 'Number of Historical References :'+str.tostring(lhStats)+'/'+str.tostring(tStats)+
+                         '\nProbability of Lower High :'+lhPercent+
+                         '\nAverage Lower High Ratio :'+str.tostring(lhRatio) +
+                         '\nAverage Lower High Bars :'+str.tostring(lhBars)
+            tText = 'Number of Historical References :'+str.tostring(tStats)+
+                         '\nAverage Fib Ratio :'+str.tostring(tRatio)+
+                         '\nAverage Bars :'+str.tostring(tBars)
+            hhLabel := label.new(hhX2, hhY2, str.tostring(hhY2)+ ' - ' +hhPercent, style=label.style_label_lower_left, color=color.new(color.green, 70), textcolor = color.white, size=size.small, tooltip=hhText)
+            lhLabel := label.new(lhX2, lhY2, str.tostring(lhY2)+ ' - ' +lhPercent, style=label.style_label_upper_left, color=color.new(color.lime, 70), textcolor = color.white, size=size.small, tooltip=lhText)
+            tLabel := label.new(tX2, tY2, str.tostring(tY2)+ '@'+str.tostring(tRatio), style=label.style_label_left, color=color.new(color.yellow, 70), textcolor = color.white, size=size.small, tooltip=tText)
+            hhValue := hhY2
+            lhValue := lhY2
+            hhProbability := hhStats*100/tStats
+            htRatio := tRatio
+
+        if(hhStats != 0 and lhStats != 0) and showTable
+            table.cell(statsTable, phColStart, hlr, llastPivotStatus, text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.lime, 60))
+            table.cell(statsTable, phColStart+1, hlr, lastPivotStatus, text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.orange, 60))
+            table.cell(statsTable, phColStart+2, hlr, str.tostring(hhStats)+' - '+str.tostring(hhRatio), text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.green, highlight ? 50 : 90), tooltip = hhTooltip)
+            table.cell(statsTable, phColStart+3, hlr, str.tostring(lhStats)+' - '+str.tostring(lhRatio), text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.red, highlight? 50 : 90), tooltip = lhTooltip)
+            table.cell(statsTable, phColStart+4, hlr, str.tostring(tStats)+' - '+str.tostring(tRatio), text_color = txtColor, text_size = txtSize, bgcolor = color.from_gradient(hhStats/tStats, 0, 1, color.red, color.green), tooltip = tTooltip)
+            hlr+=1
+
+
+    plColStart = currentDir < 0 ? 0 : 5
+    if(showTable)
+        table.cell(statsTable, plColStart, 0, 'Pivot Low Projection', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, plColStart, 1, 'Last Two Pivots', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, plColStart+2, 1, 'LL', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, plColStart+3, 1, 'HL', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.cell(statsTable, plColStart+4, 1, 'T', text_color = txtColor, text_size = txtSize, bgcolor = color.maroon)
+        table.merge_cells(statsTable, plColStart, 0, plColStart+4, 0)
+        table.merge_cells(statsTable, plColStart, 1, plColStart+1, 1)
+    plSortIndices = array.sort_indices(matrix.col(pivotLowStats, 2), order.descending)
+
+    llr = startRow
+    for i=0 to 63
+        si = array.get(plSortIndices, i)
+        lastTrendIndex = int(si/8)
+        llastTrendIndex = si%8
+
+        lastPivotStatus = getStatus(lastTrendIndex, 1)
+        llastPivotStatus = getStatus(llastTrendIndex, -1)
+        llStats = matrix.get(pivotLowStats, si, 0)
+        hlStats = matrix.get(pivotLowStats, si, 1)
+        tStats = matrix.get(pivotLowStats, si, 2)
+
+        llRatio = math.round(matrix.get(pivotLowRatios, si, 0)/llStats, 3)
+        hlRatio = math.round(matrix.get(pivotLowRatios, si, 1)/hlStats, 3)
+        tRatio = math.round(matrix.get(pivotLowRatios, si, 2)/tStats, 3)
+
+        llBars = math.round(matrix.get(pivotLowBars, si, 0)/llStats)
+        hlBars = math.round(matrix.get(pivotLowBars, si, 1)/hlStats)
+        tBars = math.round(matrix.get(pivotLowBars, si, 2)/tStats)
+
+        highlight = math.sign(currentDir) > 0 ? nextTotalTrendIndex== si  : currentTotalTrendIndex  == si
+
+        llTooltip = 'Average Ratio - '+str.tostring(llRatio)+'\n'+'Average Bars - '+str.tostring(llBars)
+        hlTooltip = 'Average Ratio - '+str.tostring(hlRatio)+'\n'+'Average Bars - '+str.tostring(hlBars)
+        tTooltip = 'Average Ratio - '+str.tostring(tRatio)+'\n'+'Average Bars - '+str.tostring(tBars)
+
+        if(highlight)
+            var line llLine = na
+            var line hlLine = na
+            var line tLine = na
+
+            var label llLabel = na
+            var label hlLabel = na
+            var label tLabel = na
+
+            line.delete(llLine)
+            line.delete(hlLine)
+            line.delete(tLine)
+
+            label.delete(llLabel)
+            label.delete(hlLabel)
+            label.delete(tLabel)
+
+            x1 = math.sign(currentDir) > 0 ? currentBar : lastBar
+            llX2 = x1 + llBars
+            hlX2 = x1 + hlBars
+            tX2 = x1 + tBars
+
+            y1 = math.sign(currentDir) > 0 ? currentPrice : lastPrice
+            prev = math.sign(currentDir) > 0 ? lastPrice : llastPrice
+            llY2 = math.round_to_mintick(y1 - math.abs(y1-prev)*llRatio)
+            hlY2 = math.round_to_mintick(y1 - math.abs(y1-prev)*hlRatio)
+            tY2 = math.round_to_mintick(y1 - math.abs(y1-prev)*tRatio)
+            llLine := line.new(x1, y1, llX2, llY2, xloc=xloc.bar_index, color=color.red, style=line.style_arrow_right)
+            hlLine := line.new(x1, y1, hlX2, hlY2, xloc=xloc.bar_index, color=color.orange, style=line.style_arrow_right)
+            tLine := line.new(x1, y1, tX2, tY2, xloc=xloc.bar_index, color=color.yellow, style=line.style_arrow_right)
+
+            llPercent = str.tostring(llStats*100/tStats, format.percent)
+            hlPercent = str.tostring(hlStats*100/tStats, format.percent)
+            llText = 'Number of Historical References :'+str.tostring(llStats)+'/'+str.tostring(tStats)+
+                         '\nProbability of Lower Low :'+llPercent+
+                         '\nAverage Lower Low Ratio :'+str.tostring(llRatio) +
+                         '\nAverage Lower Low Bars :'+str.tostring(llBars)
+            hlText = 'Number of Historical References :'+str.tostring(hlStats)+'/'+str.tostring(tStats)+
+                         '\nProbability of Higher Low :'+hlPercent+
+                         '\nAverage Higher Low Ratio :'+str.tostring(hlRatio) +
+                         '\nAverage Higher Low Bars :'+str.tostring(hlBars)
+            tText = 'Number of Historical References :'+str.tostring(tStats)+
+                         '\nAverage Fib Ratio :'+str.tostring(tRatio)+
+                         '\nAverage Bars :'+str.tostring(tBars)
+            llLabel := label.new(llX2, llY2, str.tostring(llY2)+ ' - ' +llPercent, style=label.style_label_upper_left, color=color.new(color.red, 70), textcolor = color.white, size=size.small, tooltip=llText)
+            hlLabel := label.new(hlX2, hlY2, str.tostring(hlY2)+ ' - ' +hlPercent, style=label.style_label_lower_left, color=color.new(color.orange, 70), textcolor = color.white, size=size.small, tooltip=hlText)
+            tLabel := label.new(tX2, tY2, str.tostring(tY2)+ '@'+str.tostring(tRatio), style=label.style_label_left, color=color.new(color.yellow, 70), textcolor = color.white, size=size.small, tooltip=tText)
+            llValue := llY2
+            hlValue := hlY2
+            llProbability := llStats*100/tStats
+            ltRatio := tRatio
+
+        if(llStats != 0 and hlStats != 0) and showTable
+            table.cell(statsTable, plColStart, llr, llastPivotStatus, text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.orange, 60))
+            table.cell(statsTable, plColStart+1, llr, lastPivotStatus, text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.lime, 60))
+            table.cell(statsTable, plColStart+2, llr, str.tostring(llStats)+' - '+str.tostring(llRatio), text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.red, highlight? 50 : 90), tooltip=llTooltip)
+            table.cell(statsTable, plColStart+3, llr, str.tostring(hlStats)+' - '+str.tostring(hlRatio), text_color = txtColor, text_size = txtSize, bgcolor = color.new(color.green, highlight? 50 : 90), tooltip = hlTooltip)
+            table.cell(statsTable, plColStart+4, llr, str.tostring(tStats)+' - '+str.tostring(tRatio), text_color = txtColor, text_size = txtSize, bgcolor = color.from_gradient(llStats/tStats, 0, 1, color.green, color.red), tooltip = tTooltip)
+            llr+=1
+
+
+if showPivotLines
+    draw(valueMatrix, directionMatrix, ratioMatrix,  divergenceMatrix, doubleDivergenceMatrix, barArray, trendArray, newZG, doubleZG)
+
+plot(drawSupertrend? supertrend:na, color=supertrendDir>0? color.green:color.red, style=plot.style_linebr)
+
+
+hhp = plot(fillAreas?hhValue:na, 'Higher High Range', color.new(color.green, 100), 1)
+lhp = plot(fillAreas?lhValue:na, 'Lower High Range', color.new(color.lime, 100), 1)
+llp = plot(fillAreas?llValue:na, 'Lower Low Range', color.new(color.red, 100), 1)
+hlp = plot(fillAreas?hlValue:na, 'Higher Low Range', color.new(color.orange, 100), 1)
+
+fill(hhp, lhp, color=color.new(hhProbability > 50 ? color.green : hhProbability < 50? color.red : color.silver, 90))
+fill(llp, hlp, color=color.new(llProbability > 50 ? color.red : llProbability < 50? color.green : color.silver, 90))
+
+// ════════════════════════════════════════════════════════════
+// НАСТРОЙКИ
+// ════════════════════════════════════════════════════════════
+grp1 = "══ Пивоты (ZigZag) ══"
+pivotLeft   = input.int(5, "Left bars",  minval=2, maxval=20, group=grp1)
+pivotRight  = input.int(5, "Right bars", minval=2, maxval=20, group=grp1)
+
+grp2 = "══ Волновой анализ ══"
+minConfidence = input.int(65, "Мин. уверенность %", minval=30, maxval=100, group=grp2)
+minRR         = input.float(1.5, "Мин. R:R", minval=1.0, step=0.1, group=grp2)
+atrLen        = input.int(14, "ATR период", minval=5, maxval=50, group=grp2)
+rsiLen        = input.int(14, "RSI период", minval=5, maxval=50, group=grp2)
+atrSlBuffer   = input.float(0.3, "ATR буфер к стопу", minval=0.1, step=0.1, group=grp2)
+
+grp3 = "══ MTF фильтр ══"
+useHTF       = input.bool(true, "Использовать фильтр 4H", group=grp3)
+htfTF        = input.timeframe("240", "Старший таймфрейм", group=grp3)
+
+grp4 = "══ Отображение ══"
+showPivots    = input.bool(true, "Показывать пивоты", group=grp4)
+showWaves     = input.bool(true, "Показывать волновые линии", group=grp4)
+showTargets   = input.bool(true, "Показывать SL/TP", group=grp4)
+showHTFPanel  = input.bool(true, "Панель MTF", group=grp4)
+
+// ════════════════════════════════════════════════════════════
+// ИНДИКАТОРЫ
+// ════════════════════════════════════════════════════════════
+atrVal = ta.atr(atrLen)
+rsiVal = ta.rsi(close, rsiLen)
+
+htfClose  = request.security(syminfo.tickerid, htfTF, close)
+htfEma50  = request.security(syminfo.tickerid, htfTF, ta.ema(close, 50))
+htfEma200 = request.security(syminfo.tickerid, htfTF, ta.ema(close, 200))
+
+htfTrend = htfClose > htfEma50 and htfEma50 > htfEma200 ? 1 :
+           htfClose < htfEma50 and htfEma50 < htfEma200 ? -1 : 0
+
+// ════════════════════════════════════════════════════════════
+// ПИВОТЫ — фиксированные переменные вместо массивов
+// ════════════════════════════════════════════════════════════
+pvtHigh = ta.pivothigh(high, pivotLeft, pivotRight)
+pvtLow  = ta.pivotlow(low,  pivotLeft, pivotRight)
+pivBI   = bar_index - pivotRight
+
+// 8 пивотов: p0(старый) ... p7(новый)
+var float p0 = na, var float p1 = na, var float p2 = na, var float p3 = na
+var float p4 = na, var float p5 = na, var float p6 = na, var float p7 = na
+var int   b0 = na, var int   b1 = na, var int   b2 = na, var int   b3 = na
+var int   b4 = na, var int   b5 = na, var int   b6 = na, var int   b7 = na
+var int   d0 = 0,  var int   d1 = 0,  var int   d2 = 0,  var int   d3 = 0
+var int   d4 = 0,  var int   d5 = 0,  var int   d6 = 0,  var int   d7 = 0
+var float v0 = na, var float v1 = na, var float v2 = na, var float v3 = na
+var float v4 = na, var float v5 = na, var float v6 = na, var float v7 = na
+var int   pvtCount = 0
+
+shiftAll() =>
+    [p1,p2,p3,p4,p5,p6,p7, b1,b2,b3,b4,b5,b6,b7, d1,d2,d3,d4,d5,d6,d7, v1,v2,v3,v4,v5,v6,v7]
+
+pushPivot(price, bIdx, dir, vol) =>
+    [price, bIdx, dir, vol]
+
+if not na(pvtHigh)
+    if pvtCount > 0 and d7 == 1
+        if pvtHigh > p7
+            p7 := pvtHigh
+            b7 := pivBI
+            v7 := nz(volume[pivotRight])
+    else
+        [np0,np1,np2,np3,np4,np5,np6, nb0,nb1,nb2,nb3,nb4,nb5,nb6,
+         nd0,nd1,nd2,nd3,nd4,nd5,nd6, nv0,nv1,nv2,nv3,nv4,nv5,nv6] = shiftAll()
+        p0:=np0, p1:=np1, p2:=np2, p3:=np3, p4:=np4, p5:=np5, p6:=np6
+        b0:=nb0, b1:=nb1, b2:=nb2, b3:=nb3, b4:=nb4, b5:=nb5, b6:=nb6
+        d0:=nd0, d1:=nd1, d2:=nd2, d3:=nd3, d4:=nd4, d5:=nd5, d6:=nd6
+        v0:=nv0, v1:=nv1, v2:=nv2, v3:=nv3, v4:=nv4, v5:=nv5, v6:=nv6
+        p7 := pvtHigh
+        b7 := pivBI
+        d7 := 1
+        v7 := nz(volume[pivotRight])
+        pvtCount := math.min(pvtCount + 1, 8)
+    if showPivots
+        label.new(pivBI, pvtHigh, "H", style=label.style_label_down, color=color.new(color.red, 30), textcolor=color.white, size=size.tiny)
+
+if not na(pvtLow)
+    if pvtCount > 0 and d7 == -1
+        if pvtLow < p7
+            p7 := pvtLow
+            b7 := pivBI
+            v7 := nz(volume[pivotRight])
+    else
+        [np0,np1,np2,np3,np4,np5,np6, nb0,nb1,nb2,nb3,nb4,nb5,nb6,
+         nd0,nd1,nd2,nd3,nd4,nd5,nd6, nv0,nv1,nv2,nv3,nv4,nv5,nv6] = shiftAll()
+        p0:=np0, p1:=np1, p2:=np2, p3:=np3, p4:=np4, p5:=np5, p6:=np6
+        b0:=nb0, b1:=nb1, b2:=nb2, b3:=nb3, b4:=nb4, b5:=nb5, b6:=nb6
+        d0:=nd0, d1:=nd1, d2:=nd2, d3:=nd3, d4:=nd4, d5:=nd5, d6:=nd6
+        v0:=nv0, v1:=nv1, v2:=nv2, v3:=nv3, v4:=nv4, v5:=nv5, v6:=nv6
+        p7 := pvtLow
+        b7 := pivBI
+        d7 := -1
+        v7 := nz(volume[pivotRight])
+        pvtCount := math.min(pvtCount + 1, 8)
+    if showPivots
+        label.new(pivBI, pvtLow, "L", style=label.style_label_up, color=color.new(color.green, 30), textcolor=color.white, size=size.tiny)
+
+// ════════════════════════════════════════════════════════════
+// ФУНКЦИИ ОЦЕНКИ
+// ════════════════════════════════════════════════════════════
+
+scoreImpulseUp(pp0, pp1, pp2, pp3, pp4, pp5, vv0, vv1, vv2, vv3, vv4, vv5,
+               td0, td1, td2, td3, td4, td5) =>
+    result = 0.0
+    valid  = false
+    structSL = pp4
+
+    if td0 == -1 and td1 == 1 and td2 == -1 and td3 == 1 and td4 == -1 and td5 == 1
+        w1 = pp1 - pp0
+        w2 = pp1 - pp2
+        w3 = pp3 - pp2
+        w4 = pp3 - pp4
+        w5 = pp5 - pp4
+
+        if w1 > 0 and w3 > 0 and w5 > 0
+            fibW2 = w2 / w1
+            fibW4 = w4 / w3
+
+            result += fibW2 >= 0.382 and fibW2 <= 0.786 ? 15.0 : fibW2 >= 0.236 and fibW2 <= 0.886 ? 8.0 : 0.0
+            result += w3 > w1 ? 15.0 : 0.0
+            result += w3 >= w1 and w3 >= w5 ? 10.0 : 0.0
+            result += fibW4 >= 0.236 and fibW4 <= 0.5 ? 15.0 : fibW4 >= 0.15 and fibW4 <= 0.618 ? 8.0 : 0.0
+            result += pp4 > pp1 ? 10.0 : -20.0
+            result += pp2 > pp0 ? 5.0  : -30.0
+            result += nz(vv3) > nz(vv1) * 1.1 ? 10.0 : 0.0
+            result += nz(vv5) < nz(vv3) ? 5.0 : 0.0
+
+            ratioW3W1 = w3 / w1
+            ratioW5W1 = w5 / w1
+            result += ratioW3W1 >= 1.3 and ratioW3W1 <= 2.0 ? 5.0 : 0.0
+            result += ratioW5W1 >= 0.5 and ratioW5W1 <= 1.2 ? 5.0 : 0.0
+            valid := true
+
+    [result, valid, structSL]
+
+scoreImpulseDown(pp0, pp1, pp2, pp3, pp4, pp5, vv0, vv1, vv2, vv3, vv4, vv5,
+                  td0, td1, td2, td3, td4, td5) =>
+    result = 0.0
+    valid  = false
+    structSL = pp4
+
+    if td0 == 1 and td1 == -1 and td2 == 1 and td3 == -1 and td4 == 1 and td5 == -1
+        w1 = pp0 - pp1
+        w2 = pp2 - pp1
+        w3 = pp2 - pp3
+        w4 = pp4 - pp3
+        w5 = pp4 - pp5
+
+        if w1 > 0 and w3 > 0 and w5 > 0
+            fibW2 = w2 / w1
+            fibW4 = w4 / w3
+
+            result += fibW2 >= 0.382 and fibW2 <= 0.786 ? 15.0 : fibW2 >= 0.236 and fibW2 <= 0.886 ? 8.0 : 0.0
+            result += w3 > w1 ? 15.0 : 0.0
+            result += w3 >= w1 and w3 >= w5 ? 10.0 : 0.0
+            result += fibW4 >= 0.236 and fibW4 <= 0.5 ? 15.0 : fibW4 >= 0.15 and fibW4 <= 0.618 ? 8.0 : 0.0
+            result += pp4 < pp1 ? 10.0 : -20.0
+            result += pp2 < pp0 ? 5.0  : -30.0
+            result += nz(vv3) > nz(vv1) * 1.1 ? 10.0 : 0.0
+            result += nz(vv5) < nz(vv3) ? 5.0 : 0.0
+
+            ratioW3W1 = w3 / w1
+            ratioW5W1 = w5 / w1
+            result += ratioW3W1 >= 1.3 and ratioW3W1 <= 2.0 ? 5.0 : 0.0
+            result += ratioW5W1 >= 0.5 and ratioW5W1 <= 1.2 ? 5.0 : 0.0
+            valid := true
+
+    [result, valid, structSL]
+
+scoreABC(pp0, pp1, pp2, pp3, td0, td1, td2, td3, vv0, vv1, vv2) =>
+    confUp   = 0.0
+    confDn   = 0.0
+    validUp  = false
+    validDn  = false
+    slUp     = pp2
+    slDn     = pp2
+
+    // ABC вверх: L→H→L→H
+    if td0 == -1 and td1 == 1 and td2 == -1 and td3 == 1
+        aW = pp1 - pp0
+        bW = pp1 - pp2
+        if aW > 0 and bW > 0
+            fibB = bW / aW
+            confUp += fibB >= 0.5 and fibB <= 0.786 ? 25.0 : fibB >= 0.382 and fibB <= 0.886 ? 15.0 : 0.0
+            confUp += pp2 > pp0 ? 15.0 : -10.0
+            confUp += nz(vv0) > nz(vv2) ? 10.0 : 0.0
+            validUp := true
+
+    // ABC вниз: H→L→H→L
+    if td0 == 1 and td1 == -1 and td2 == 1 and td3 == -1
+        aW = pp0 - pp1
+        bW = pp2 - pp1
+        if aW > 0 and bW > 0
+            fibB = bW / aW
+            confDn += fibB >= 0.5 and fibB <= 0.786 ? 25.0 : fibB >= 0.382 and fibB <= 0.886 ? 15.0 : 0.0
+            confDn += pp2 < pp0 ? 15.0 : -10.0
+            confDn += nz(vv0) > nz(vv2) ? 10.0 : 0.0
+            validDn := true
+
+    [confUp, validUp, slUp, confDn, validDn, slDn]
+
+// ════════════════════════════════════════════════════════════
+// ВОЛНОВОЙ АНАЛИЗ
+// ════════════════════════════════════════════════════════════
+
+var int    sigDirection  = 0
+var float  sigConfidence = 0.0
+var string sigPattern    = ""
+var float  sigSL         = na
+var float  sigTP1        = na
+var float  sigTP2        = na
+var float  sigTP3        = na
+var float  sigRR         = 0.0
+var int    sigBar        = 0
+var bool   newSignal     = false
+
+newSignal := false
+
+hasPivot = not na(pvtHigh) or not na(pvtLow)
+
+if hasPivot and pvtCount >= 4
+    bestConf   = 0.0
+    bestDir    = 0
+    bestPatt   = ""
+    bestSL     = 0.0
+
+    // ── Импульс вверх: последние 6 пивотов (p2..p7) ──
+    if pvtCount >= 6
+        [sc1, v1ok, sl1] = scoreImpulseUp(p2,p3,p4,p5,p6,p7, v2,v3,v4,v5,v6,v7, d2,d3,d4,d5,d6,d7)
+        if v1ok and sc1 > bestConf
+            bestConf := sc1
+            bestDir  := 1
+            bestPatt := "IMPULSE_UP"
+            bestSL   := sl1
+
+    // ── Импульс вниз: последние 6 пивотов ──
+    if pvtCount >= 6
+        [sc2, v2ok, sl2] = scoreImpulseDown(p2,p3,p4,p5,p6,p7, v2,v3,v4,v5,v6,v7, d2,d3,d4,d5,d6,d7)
+        if v2ok and sc2 > bestConf
+            bestConf := sc2
+            bestDir  := -1
+            bestPatt := "IMPULSE_DOWN"
+            bestSL   := sl2
+
+    // ── Импульс вверх: сдвинутый набор (p1..p6) ──
+    if pvtCount >= 7
+        [sc1b, v1bok, sl1b] = scoreImpulseUp(p1,p2,p3,p4,p5,p6, v1,v2,v3,v4,v5,v6, d1,d2,d3,d4,d5,d6)
+        if v1bok and sc1b > bestConf
+            bestConf := sc1b
+            bestDir  := 1
+            bestPatt := "IMPULSE_UP"
+            bestSL   := sl1b
+
+    // ── Импульс вниз: сдвинутый набор (p1..p6) ──
+    if pvtCount >= 7
+        [sc2b, v2bok, sl2b] = scoreImpulseDown(p1,p2,p3,p4,p5,p6, v1,v2,v3,v4,v5,v6, d1,d2,d3,d4,d5,d6)
+        if v2bok and sc2b > bestConf
+            bestConf := sc2b
+            bestDir  := -1
+            bestPatt := "IMPULSE_DOWN"
+            bestSL   := sl2b
+
+    // ── ABC: последние 4 пивота (p4..p7) ──
+    if pvtCount >= 4 and bestConf < minConfidence
+        [aUp, aUpOk, aUpSL, aDn, aDnOk, aDnSL] = scoreABC(p4,p5,p6,p7, d4,d5,d6,d7, v4,v5,v6)
+        if aUpOk and aUp > bestConf
+            bestConf := aUp
+            bestDir  := 1
+            bestPatt := "ABC_UP"
+            bestSL   := aUpSL
+        if aDnOk and aDn > bestConf
+            bestConf := aDn
+            bestDir  := -1
+            bestPatt := "ABC_DOWN"
+            bestSL   := aDnSL
+
+    // ── ABC: сдвинутый (p3..p6) ──
+    if pvtCount >= 5 and bestConf < minConfidence
+        [aUp2, aUp2Ok, aUp2SL, aDn2, aDn2Ok, aDn2SL] = scoreABC(p3,p4,p5,p6, d3,d4,d5,d6, v3,v4,v5)
+        if aUp2Ok and aUp2 > bestConf
+            bestConf := aUp2
+            bestDir  := 1
+            bestPatt := "ABC_UP"
+            bestSL   := aUp2SL
+        if aDn2Ok and aDn2 > bestConf
+            bestConf := aDn2
+            bestDir  := -1
+            bestPatt := "ABC_DOWN"
+            bestSL   := aDn2SL
+
+    // ── MTF ФИЛЬТР ──
+    mtfPass  = true
+    mtfBonus = 0.0
+    if useHTF
+        mtfPass  := not ((bestDir == 1 and htfTrend == -1) or (bestDir == -1 and htfTrend == 1))
+        mtfBonus := (bestDir == 1 and htfTrend == 1) or (bestDir == -1 and htfTrend == -1) ? 10.0 : 0.0
+
+    // ── RSI ФИЛЬТР ──
+    rsiPass = not ((bestDir == 1 and rsiVal > 75) or (bestDir == -1 and rsiVal < 25))
+
+    // ── ФИНАЛЬНАЯ ПРОВЕРКА ──
+    finalConf = bestConf + mtfBonus
+
+    if bestDir != 0 and mtfPass and rsiPass and finalConf >= minConfidence
+        currentPrice = close
+        slPrice = bestDir == 1 ? bestSL - atrVal * atrSlBuffer : bestSL + atrVal * atrSlBuffer
+        risk    = math.abs(currentPrice - slPrice)
+        if risk <= 0
+            risk := atrVal
+            slPrice := bestDir == 1 ? currentPrice - risk : currentPrice + risk
+
+        tp1P = bestDir == 1 ? currentPrice + risk * 2.0 : currentPrice - risk * 2.0
+        tp2P = bestDir == 1 ? currentPrice + risk * 3.0 : currentPrice - risk * 3.0
+        tp3P = bestDir == 1 ? currentPrice + risk * 4.5 : currentPrice - risk * 4.5
+        rrR  = risk > 0 ? math.abs(tp1P - currentPrice) / risk : 0.0
+
+        if rrR >= minRR
+            sigDirection  := bestDir
+            sigConfidence := finalConf
+            sigPattern    := bestPatt
+            sigSL         := slPrice
+            sigTP1        := tp1P
+            sigTP2        := tp2P
+            sigTP3        := tp3P
+            sigRR         := rrR
+            sigBar        := bar_index
+            newSignal     := true
+
+// ════════════════════════════════════════════════════════════
+// ОТРИСОВКА
+// ════════════════════════════════════════════════════════════
+
+plotshape(newSignal and sigDirection == 1,  "BUY",  shape.triangleup,   location.belowbar, color.new(#00E676, 0), size=size.normal)
+plotshape(newSignal and sigDirection == -1, "SELL", shape.triangledown, location.abovebar, color.new(#FF1744, 0), size=size.normal)
+
+if newSignal and sigDirection != 0
+    dir = sigDirection == 1 ? "🟢 LONG" : "🔴 SHORT"
+    txt = dir + "\n" + sigPattern + "\n" +
+          "Conf: " + str.tostring(sigConfidence, "#") + "%" + "\n" +
+          "R:R 1:" + str.tostring(sigRR, "#.#") + "\n" +
+          "RSI: " + str.tostring(rsiVal, "#.#")
+    labelColor = sigDirection == 1 ? color.new(#00E676, 10) : color.new(#FF1744, 10)
+    labelStyle = sigDirection == 1 ? label.style_label_up : label.style_label_down
+    labelY     = sigDirection == 1 ? low - atrVal * 0.5 : high + atrVal * 0.5
+    label.new(bar_index, labelY, txt, style=labelStyle, color=labelColor, textcolor=color.white, size=size.small)
+
+// ════════════════════════════════════════════════════════════
+// SL / TP УРОВНИ
+// ════════════════════════════════════════════════════════════
+
+var line slLine  = na, var line tp1Line = na, var line tp2Line = na, var line tp3Line = na
+var label slLbl  = na, var label tp1Lbl = na, var label tp2Lbl = na, var label tp3Lbl = na
+
+if newSignal and showTargets
+    line.delete(slLine),  line.delete(tp1Line), line.delete(tp2Line), line.delete(tp3Line)
+    label.delete(slLbl),  label.delete(tp1Lbl), label.delete(tp2Lbl), label.delete(tp3Lbl)
+
+    ext = 30
+    slLine  := line.new(bar_index, sigSL,  bar_index+ext, sigSL,  color=color.red,   width=2, style=line.style_dashed)
+    tp1Line := line.new(bar_index, sigTP1, bar_index+ext, sigTP1, color=color.green, width=2, style=line.style_dashed)
+    tp2Line := line.new(bar_index, sigTP2, bar_index+ext, sigTP2, color=color.green, width=1, style=line.style_dotted)
+    tp3Line := line.new(bar_index, sigTP3, bar_index+ext, sigTP3, color=color.teal,  width=1, style=line.style_dotted)
+
+    slLbl  := label.new(bar_index+ext, sigSL,  "SL: "+str.tostring(sigSL,format.mintick),   style=label.style_label_left, color=color.new(color.red,20),   textcolor=color.white, size=size.tiny)
+    tp1Lbl := label.new(bar_index+ext, sigTP1, "TP1: "+str.tostring(sigTP1,format.mintick), style=label.style_label_left, color=color.new(color.green,20), textcolor=color.white, size=size.tiny)
+    tp2Lbl := label.new(bar_index+ext, sigTP2, "TP2: "+str.tostring(sigTP2,format.mintick), style=label.style_label_left, color=color.new(color.green,40), textcolor=color.white, size=size.tiny)
+    tp3Lbl := label.new(bar_index+ext, sigTP3, "TP3: "+str.tostring(sigTP3,format.mintick), style=label.style_label_left, color=color.new(color.teal,40),  textcolor=color.white, size=size.tiny)
+
+// ════════════════════════════════════════════════════════════
+// ZIGZAG ЛИНИИ
+// ════════════════════════════════════════════════════════════
+
+if showWaves and pvtCount >= 2 and hasPivot
+    prevBar   = na(b6) ? b7 : b6
+    prevPrice = na(p6) ? p7 : p6
+    // Берём предпоследний и последний
+    if pvtCount >= 2 and not na(b6)
+        line.new(b6, p6, b7, p7, color=d7 == 1 ? color.new(#4CAF50, 30) : color.new(#F44336, 30), width=2)
+
+// ════════════════════════════════════════════════════════════
+// ПАНЕЛЬ ИНФОРМАЦИИ
+// ════════════════════════════════════════════════════════════
+
+if showHTFPanel and barstate.islast
+    htfStr = htfTrend == 1 ? "🟢 BULLISH" : htfTrend == -1 ? "🔴 BEARISH" : "⚪ NEUTRAL"
+    panelTxt = "══ Wave Scanner v3.1 ══\n" +
+               "4H Trend: " + htfStr + "\n" +
+               "RSI: " + str.tostring(rsiVal, "#.#") + "\n" +
+               "ATR: " + str.tostring(atrVal, format.mintick)
+
+    if sigDirection != 0 and bar_index - sigBar < 50
+        dir = sigDirection == 1 ? "LONG" : "SHORT"
+        panelTxt += "\n──────────────\n" + "Last: " + dir + " | " + sigPattern + "\n" + "Conf: " + str.tostring(sigConfidence, "#") + "% | R:R 1:" + str.tostring(sigRR, "#.#")
+
+    var label infoPanel = na
+    label.delete(infoPanel)
+    infoPanel := label.new(bar_index + 5, high, panelTxt, style=label.style_label_left, color=color.new(#1E1E1E, 10), textcolor=color.white, size=size.normal, textalign=text.align_left)
+
+// ════════════════════════════════════════════════════════════
+// ФОН + АЛЕРТЫ
+// ════════════════════════════════════════════════════════════
+
+bgcolor(useHTF and htfTrend == 1  ? color.new(#00E676, 95) : na, title="4H Bull BG")
+bgcolor(useHTF and htfTrend == -1 ? color.new(#FF1744, 95) : na, title="4H Bear BG")
+
+alertcondition(newSignal and sigDirection == 1,  "Wave BUY",  "🟢 LONG — {{ticker}}")
+alertcondition(newSignal and sigDirection == -1, "Wave SELL", "🔴 SHORT — {{ticker}}")
+alertcondition(newSignal, "Any Wave Signal", "🌊 Signal — {{ticker}}")
+
+// ==========================================
+// 1. НАСТРОЙКИ (INPUTS)
+// ==========================================
+
+// --- EMA ---
+grpEma = "Скользящие Средние (EMA)"
+showEmaShort = input.bool(true, "EMA 21 & 50", group=grpEma)
+showEmaDaily = input.bool(true, "Дневная EMA 200", group=grpEma)
+
+// --- Трендовые Линии (из PDF) ---
+grpTL = "Трендовые Линии (Trend Lines)"
+showTL = input.bool(true, "Рисовать Трендовые", group=grpTL)
+tlLeft = input.int(10, "Длина слева (Pivot)", group=grpTL)
+tlRight = input.int(10, "Длина справа (Pivot)", group=grpTL)
+maxLines = input.int(3, "Макс. кол-во линий", group=grpTL)
+
+
+
+// ==========================================
+// 2. РАСЧЕТ И ОТРИСОВКА EMA
+// ==========================================
+
+ema21 = ta.ema(close, 21)
+ema50 = ta.ema(close, 50)
+
+// Дневная EMA (берет данные с D, даже на часовике)
+emaDaily = request.security(syminfo.tickerid, "D", ta.ema(close, 200))
+
+plot(showEmaShort ? ema21 : na, color=color.blue, title="EMA 21", linewidth=1)
+plot(showEmaShort ? ema50 : na, color=color.purple, title="EMA 50", linewidth=2)
+plot(showEmaDaily ? emaDaily : na, color=color.orange, title="Daily EMA 200", linewidth=3)
+
+
+// ==========================================
+// 3. ТРЕНДОВЫЕ ЛИНИИ (Trend Lines Logic)
+// ==========================================
+
+// Используем отдельные пивоты для трендовых, чтобы настраивать их независимо от волн
+ph_tl = ta.pivothigh(high, tlLeft, tlRight)
+pl_tl = ta.pivotlow(low, tlLeft, tlRight)
+
+var line[] linesHigh = array.new_line()
+var line[] linesLow = array.new_line()
+
+// Нисходящие (по High)
+if showTL and not na(ph_tl)
+    // Ищем предыдущий непустой пивот вручную или храним его
+    // Упрощенный метод: храним координаты последнего
+    var float lastPhPrice = na
+    var int lastPhIdx = na
+    
+    if not na(lastPhPrice)
+        // Рисуем линию от прошлого хая к текущему
+        l = line.new(lastPhIdx, lastPhPrice, bar_index[tlRight], ph_tl, extend=extend.right, color=color.red, width=1)
+        array.push(linesHigh, l)
+        if array.size(linesHigh) > maxLines
+            line.delete(array.shift(linesHigh))
+            
+    lastPhPrice := ph_tl
+    lastPhIdx := bar_index[tlRight]
+
+// Восходящие (по Low)
+if showTL and not na(pl_tl)
+    var float lastPlPrice = na
+    var int lastPlIdx = na
+    
+    if not na(lastPlPrice)
+        l = line.new(lastPlIdx, lastPlPrice, bar_index[tlRight], pl_tl, extend=extend.right, color=color.green, width=1)
+        array.push(linesLow, l)
+        if array.size(linesLow) > maxLines
+            line.delete(array.shift(linesLow))
+            
+    lastPlPrice := pl_tl
+    lastPlIdx := bar_index[tlRight]
+
+
+// ==========================================
+// 4. ВОЛНОВОЙ АНАЛИЗ (Structure / ZigZag)
+// ==========================================
+
+
+
+var float wLastPh = na
+var float wLastPl = na
+var int wLastPhIdx = na
+var int wLastPlIdx = na
+
+
+
+
+// ==========================================
+// 5. AUTO FIBONACCI (По последней волне)
+// ==========================================
+
+// Используем точки из Волнового Анализа
+if barstate.islast
+    // Определяем направление последней волны
+    // Если индекс последнего Low больше индекса последнего High -> мы идем ВНИЗ (от High к Low)
+    // Если индекс последнего High больше -> мы идем ВВЕРХ (от Low к High)
+    
+    float fStart = na
+    float fEnd = na
+    
+    if not na(wLastPhIdx) and not na(wLastPlIdx)
+        if wLastPlIdx > wLastPhIdx 
+            // Последняя точка - Low (импульс вниз)
+            fStart := wLastPh
+            fEnd := wLastPl
+        else
+            // Последняя точка - High (импульс вверх)
+            fStart := wLastPl
+            fEnd := wLastPh
+            
+        // Рисуем фибо
+        var line[] fibLines = array.new_line()
+        for l in fibLines
+            line.delete(l)
+        array.clear(fibLines)
+        
+        diff = fEnd - fStart
+        // Уровни: 0, 0.5, 0.618 (OTE), 1
+        levs = array.from(0.0, 0.382, 0.5, 0.618, 0.786, 1.0)
+        cols = array.from(color.gray, color.yellow, color.orange, color.yellow, color.blue, color.gray)
+        
+        for i = 0 to array.size(levs)-1
+            lvl = array.get(levs, i)
+            price = fEnd - (diff * lvl)
+            l = line.new(bar_index - 15, price, bar_index + 5, price, color=array.get(cols, i))
+            array.push(fibLines, l)
+
+
+// ==========================================
+// 6. RSI & ORDER BLOCKS (ИСПРАВЛЕНО)
+// ==========================================
+
+
+
+// ИСПРАВЛЕНИЕ: добавлены названия аргументов (style=, location=, color=)
+plotshape(rsiVal < 30, "RSI OS", style=shape.triangleup, location=location.belowbar, color=color.green, size=size.small)
+plotshape(rsiVal > 70, "RSI OB", style=shape.triangledown, location=location.abovebar, color=color.red, size=size.small)
+
+
+
+BSSignals = input.bool(true, "Signals", inline="in_BSS_1", group = "Signals")
+signal_on_next_bar = input.bool(false, "After Close", inline="in_BSS_1", group="Signals")
+show_sell_signals = input.bool(true, "SHORT", inline="in_BSS_2", group = "Signals")
+show_buy_signals = input.bool(true, "LONG", inline="in_BSS_2", group = "Signals")
+LSRSignals = input.bool(true, "Reversal", inline="in_BSS_3", group = "Signals")
+rsiOSOBSignals = input.bool(true, "RSI OB-OS", inline="in_BSS_3", group = "Signals")
+DIVSignals = input.bool(true, "Divergences", inline="in_BSS_4", group = "Signals")
+divergence_len = input.int(20, "Divergence Period", group = "Signals")
+
+use_high_low_for_lines = input.bool(true, "Use High/Low for Lines", group="Lines", tooltip="Использовать High/Low вместо Close для построения линий")
+line_calculation_method = input.string("Highest/Lowest", "Line Calculation Method", options=["Highest/Lowest","Pivot"], group="Lines", tooltip="Pivot - на основе пивотов, Highest/Lowest - на основе максимумов/минимумов за период")
+lines_lookback = input.int(14, "Lines Lookback Period", group="Lines", tooltip="Период для определения линий поддержки/сопротивления (для метода Highest/Lowest)")
+lines_pivot_left = input.int(19, "Pivot Left Bars", group="Lines", tooltip="Баров слева для подтверждения пивота")
+lines_pivot_right = input.int(9, "Pivot Right Bars", group="Lines", tooltip="Баров справа для подтверждения пивота")
+
+use_lines_filter = input.bool(false, "Use Lines Filter", group = "Lines Filter")
+lines_filter_mode = input.string("After Sweep", "Filter Mode", options=["After Sweep", "Before Sweep"], group="Lines Filter", tooltip="After Sweep - сигнал после касания линии, Before Sweep - сигнал до касания")
+
+use_rsi_confirmation = input.bool(false, "Use RSI for Reversal", group = "RSI")
+LenofRSI = input.int(14, "Period", group = "RSI")
+rsiOverbought = input.int(80, "Overbought Level", group = "RSI")
+rsiOversold = input.int(20, "Oversold Level", group = "RSI")
+
+use_stoch_confirmation = input.bool(false, "Use Stochastic for Reversal", group = "Stochastic")
+stoch_len = input.int(16, "%K Period", group = "Stochastic")
+stoch_smooth_k = input.int(3, "%K Smoothing", group = "Stochastic")
+stoch_smooth_d = input.int(3, "%D Smoothing", group = "Stochastic")
+stochOverbought = input.int(60, "Overbought Level", group = "Stochastic")
+stochOversold = input.int(30, "Oversold Level", group = "Stochastic")
+
+showlabel = input.bool(false, "Signals Screener Label", group = "Price Screener Label")
+label_offset = input.int(30, "Offset", group = "Price Screener Label")
+
+enable_screener = input.bool(true, "Screener Panel", group="Screener")
+show_sig_in_table = input.bool(true, "Signals", inline="in_SP_1", group="Screener")
+show_div_in_table = input.bool(true, "Divergences", inline="in_SP_1", group="Screener")
+max_screener_tickers = input.int(20, "Max Screener Tickers", minval=1, maxval=20, group="Screener")
+table_position_input = input.string('middle_right', 'Dashboard Position', options=['bottom_right','top_right','middle_right','bottom_left','top_left','middle_left','bottom_center','top_center'], group = "Screener")
+table_text_size_input = input.string('tiny', 'Size', options=['tiny','small','normal','large','huge','auto'], group="Screener")
+
+tickerinput01 = input.symbol("BTCUSDT","01",group="Screener",inline="t01")
+tf01 = input.timeframe("5","TF",group="Screener",inline="t01")
+tickerinput02 = input.symbol("ETHUSDT","02",group="Screener",inline="t02")
+tf02 = input.timeframe("5","TF",group="Screener",inline="t02")
+tickerinput03 = input.symbol("BNBUSDT","03",group="Screener",inline="t03")
+tf03 = input.timeframe("5","TF",group="Screener",inline="t03")
+tickerinput04 = input.symbol("XRPUSDT","04",group="Screener",inline="t04")
+tf04 = input.timeframe("5","TF",group="Screener",inline="t04")
+tickerinput05 = input.symbol("SOLUSDT","05",group="Screener",inline="t05")
+tf05 = input.timeframe("5","TF",group="Screener",inline="t05")
+tickerinput06 = input.symbol("TRXUSDT","06",group="Screener",inline="t06")
+tf06 = input.timeframe("5","TF",group="Screener",inline="t06")
+tickerinput07 = input.symbol("DOGEUSDT","07",group="Screener",inline="t07")
+tf07 = input.timeframe("5","TF",group="Screener",inline="t07")
+tickerinput08 = input.symbol("ADAUSDT","08",group="Screener",inline="t08")
+tf08 = input.timeframe("5","TF",group="Screener",inline="t08")
+tickerinput09 = input.symbol("BCHUSDT","09",group="Screener",inline="t09")
+tf09 = input.timeframe("5","TF",group="Screener",inline="t09")
+tickerinput10 = input.symbol("WLFIUSDT","10",group="Screener",inline="t10")
+tf10 = input.timeframe("5","TF",group="Screener",inline="t10")
+tickerinput11 = input.symbol("LINKUSDT","11",group="Screener",inline="t11")
+tf11 = input.timeframe("5","TF",group="Screener",inline="t11")
+tickerinput12 = input.symbol("DOTUSDT","12",group="Screener",inline="t12")
+tf12 = input.timeframe("5","TF",group="Screener",inline="t12")
+tickerinput13 = input.symbol("XLMUSDT","13",group="Screener",inline="t13")
+tf13 = input.timeframe("5","TF",group="Screener",inline="t13")
+tickerinput14 = input.symbol("HBARUSDT","14",group="Screener",inline="t14")
+tf14 = input.timeframe("5","TF",group="Screener",inline="t14")
+tickerinput15 = input.symbol("LTCUSDT","15",group="Screener",inline="t15")
+tf15 = input.timeframe("5","TF",group="Screener",inline="t15")
+tickerinput16 = input.symbol("AVAXUSDT","16",group="Screener",inline="t16")
+tf16 = input.timeframe("5","TF",group="Screener",inline="t16")
+tickerinput17 = input.symbol("ZECUSDT","17",group="Screener",inline="t17")
+tf17 = input.timeframe("5","TF",group="Screener",inline="t17")
+tickerinput18 = input.symbol("SUIUSDT","18",group="Screener",inline="t18")
+tf18 = input.timeframe("5","TF",group="Screener",inline="t18")
+tickerinput19 = input.symbol("SHIBUSDT","19",group="Screener",inline="t19")
+tf19 = input.timeframe("5","TF",group="Screener",inline="t19")
+tickerinput20 = input.symbol("UNIUSDT","20",group="Screener",inline="t20")
+tf20 = input.timeframe("5","TF",group="Screener",inline="t20")
+
+var line bullishline = na
+var line bearishline = na
+var line current_bearish_line = na
+var line current_bullish_line = na
+var float last_resistance_level = na
+var float last_support_level = na
+var label bullishlabel = na
+var label bearishlabel = na
+float resistance_level = na
+float support_level = na
+bool bullish_break = false
+bool bearish_break = false
+float bearish_line_value = na
+float bullish_line_value = na
+bool resistance_touched = false
+bool support_touched = false
+bool lines_long_filter_ok = true
+bool lines_short_filter_ok = true
+
+rsiValue = ta.rsi(close, LenofRSI)
+rsiisoverbt = rsiValue >= rsiOverbought
+rsiisoversld = rsiValue <= rsiOversold
+rsi_lowest_div = ta.lowest(rsiValue, divergence_len)
+price_lowest_div = ta.lowest(close, divergence_len)
+rsi_highest_div = ta.highest(rsiValue, divergence_len)
+price_highest_div = ta.highest(close, divergence_len)
+price_cross_over = ta.crossover(close, price_lowest_div)
+price_cross_under = ta.crossunder(close, price_highest_div)
+rsi_cross_over = ta.crossover(rsiValue, rsi_lowest_div)
+rsi_cross_under = ta.crossunder(rsiValue, rsi_highest_div)
+bullish_divergence = rsi_cross_over and price_cross_over
+bearish_divergence = rsi_cross_under and price_cross_under
+
+stoch_k = ta.sma(ta.stoch(close, high, low, stoch_len), stoch_smooth_k)
+stoch_d = ta.sma(stoch_k, stoch_smooth_d)
+stochisoverbt = stoch_k >= stochOverbought or stoch_d >= stochOverbought
+stochisoversld = stoch_k <= stochOversold or stoch_d <= stochOversold
+stoch_condition_buy = not use_stoch_confirmation or stochisoversld[1]
+stoch_condition_sell = not use_stoch_confirmation or stochisoverbt[1]
+
+line_high = use_high_low_for_lines ? high : close
+line_low = use_high_low_for_lines ? low : close
+pivot_high = ta.pivothigh(line_high, lines_pivot_left, lines_pivot_right)
+pivot_low = ta.pivotlow(line_low, lines_pivot_left, lines_pivot_right)
+is_pivot_high = not na(pivot_high)
+is_pivot_low = not na(pivot_low)
+
+if line_calculation_method == "Pivot"
+    if is_pivot_high
+        last_resistance_level := pivot_high
+    if is_pivot_low
+        last_support_level := pivot_low
+    resistance_level := na(last_resistance_level) ? na : last_resistance_level
+    support_level := na(last_support_level) ? na : last_support_level
+    bullish_break := not na(resistance_level) ? close > resistance_level : false
+    bearish_break := not na(support_level) ? close < support_level : false
+    bearish_line_value := resistance_level
+    bullish_line_value := support_level
+else
+    float highest_val = ta.highest(line_high, lines_lookback)[1]
+    float lowest_val = ta.lowest(line_low, lines_lookback)[1]
+    resistance_level := highest_val
+    support_level := lowest_val
+    bullish_break := close > highest_val
+    bearish_break := close < lowest_val
+    bearish_line_value := ta.valuewhen(bearish_break[1] and not bearish_break, high[1], 0)
+    if na(bearish_line_value)
+        bearish_line_value := bearish_line_value[1]
+    bullish_line_value := ta.valuewhen(bullish_break[1] and not bullish_break, low[1], 0)
+    if na(bullish_line_value)
+        bullish_line_value := bullish_line_value[1]
+
+use_bearish_price = use_high_low_for_lines ? high : close
+use_bullish_price = use_high_low_for_lines ? low : close
+
+if barstate.isconfirmed
+    if bullish_break
+        line.delete(bullishline)
+        bullishline := line.new(bar_index, use_bearish_price, bar_index, use_bearish_price, color = color.new(color.red, 30), width = 1)
+    else if not na(bullishline)
+        line.set_x2(bullishline, bar_index)
+    if bearish_break
+        line.delete(bearishline)
+        bearishline := line.new(bar_index, use_bullish_price, bar_index, use_bullish_price, color = color.new(color.green, 30), width = 1)
+    else if not na(bearishline)
+        line.set_x2(bearishline, bar_index)
+
+if barstate.isconfirmed
+    if not na(bearish_line_value)
+        if na(current_bearish_line)
+            current_bearish_line := line.new(bar_index, bearish_line_value, bar_index, bearish_line_value, color = color.new(color.red, 30), width = 1, style = line.style_solid)
+        else
+            line.set_x2(current_bearish_line, bar_index)
+            line.set_y2(current_bearish_line, bearish_line_value)
+            line.set_x1(current_bearish_line, bar_index)
+            line.set_y1(current_bearish_line, bearish_line_value)
+    if not na(bullish_line_value)
+        if na(current_bullish_line)
+            current_bullish_line := line.new(bar_index, bullish_line_value, bar_index, bullish_line_value, color = color.new(color.green, 30), width = 1, style = line.style_solid)
+        else
+            line.set_x2(current_bullish_line, bar_index)
+            line.set_y2(current_bullish_line, bullish_line_value)
+            line.set_x1(current_bullish_line, bar_index)
+            line.set_y1(current_bullish_line, bullish_line_value)
+
+resistance_touched := not na(resistance_level) ? high >= resistance_level : false
+support_touched := not na(support_level) ? low <= support_level : false
+
+if use_lines_filter
+    if lines_filter_mode == "After Sweep"
+        lines_long_filter_ok := support_touched
+        lines_short_filter_ok := resistance_touched
+    else
+        lines_long_filter_ok := not support_touched and not na(support_level)
+        lines_short_filter_ok := not resistance_touched and not na(resistance_level)
+else
+    lines_long_filter_ok := true
+    lines_short_filter_ok := true
+
+Buy_Signal_base = bearish_break[1] and not bearish_break and (not use_rsi_confirmation or rsiisoversld[1]) and stoch_condition_buy
+Sell_Signal_base = bullish_break[1] and not bullish_break and (not use_rsi_confirmation or rsiisoverbt[1]) and stoch_condition_sell
+
+Buy_Signal = Buy_Signal_base and (not use_lines_filter or lines_long_filter_ok)
+Sell_Signal = Sell_Signal_base and (not use_lines_filter or lines_short_filter_ok)
+
+Buy_Signal_plot  = signal_on_next_bar ? Buy_Signal[1]  : Buy_Signal
+Sell_Signal_plot = signal_on_next_bar ? Sell_Signal[1] : Sell_Signal
+
+plotshape(Sell_Signal_plot and show_sell_signals and BSSignals, location=location.abovebar, color=color.new(color.red,20), style=shape.triangledown, size=size.tiny, text="ꜱʜᴏʀᴛ", textcolor=color.red)
+plotshape(Buy_Signal_plot and show_buy_signals and BSSignals, location=location.belowbar, color=color.new(color.lime,20), style=shape.triangleup, size=size.tiny, text="ʟᴏɴɢ", textcolor=color.lime)
+
+if barstate.isconfirmed and Buy_Signal and LSRSignals
+    label.delete(bearishlabel)
+    bearishlabel := label.new(bar_index, 0, yloc=yloc.belowbar, color=color.new(color.green, 50), style=label.style_triangleup, size=size.tiny, text="𝐑𝐄𝐕𝐄𝐑𝐒𝐄", textcolor=color.new(#4caf50, 0))
+
+if barstate.isconfirmed and Sell_Signal and LSRSignals
+    label.delete(bullishlabel)
+    bullishlabel := label.new(bar_index, 0, yloc=yloc.abovebar, color=color.new(#ef5350, 50), style=label.style_triangledown, size=size.tiny, text="𝐑𝐄𝐕𝐄𝐑𝐒𝐄", textcolor=color.new(#ef5350, 0))
+   
+plotshape(DIVSignals and bullish_divergence, style=shape.labelup, color=color.new(color.lime,100), location=location.belowbar, size=size.tiny, text="\n▲\nᴅɪᴠ", textcolor=#4caf50)
+plotshape(DIVSignals and bearish_divergence, style=shape.labeldown, color=color.new(color.red,100), location=location.abovebar, size=size.tiny, text="\nᴅɪᴠ\n▼", textcolor=#ef5350)
+
+plotshape(rsiisoversld and rsiOSOBSignals, location=location.belowbar, color=color.new(#48c24d,50), style=shape.circle, size=size.tiny)
+plotshape(rsiisoverbt and rsiOSOBSignals, location=location.abovebar, color=color.new(#ef5350,50), style=shape.circle, size=size.tiny)
+
+get_scanner_value() =>
+    _highest = ta.highest(high, lines_lookback)[1]
+    _lowest = ta.lowest(low, lines_lookback)[1]
+    _br_bear = close < _lowest
+    _br_bull = close > _highest
+    _bull_div = bullish_divergence
+    _bear_div = bearish_divergence
+    _buy_val = _br_bear[1] and not _br_bear ? 1.0 : 0.0
+    _sell_val = _br_bull[1] and not _br_bull ? 1.0 : 0.0
+    _result = _buy_val * 1000 + _sell_val * 100 + (_bull_div ? 10 : 0) + (_bear_div ? 1 : 0)
+    _result
+
+f_sec(_symbol,_tf)=>
+    request.security(_symbol,_tf,get_scanner_value(),lookahead=barmerge.lookahead_off)
+
+decode_buy(v)=>v>=1000
+decode_sell(v)=>int(math.floor(v/100)) % 10 == 1
+decode_bull_div(v)=>int(math.floor(v/10)) % 10 == 1
+decode_bear_div(v)=>int(v) % 10 == 1
+
+v01 = enable_screener and 1 <= max_screener_tickers ? f_sec(tickerinput01,tf01) : 0
+v02 = enable_screener and 2 <= max_screener_tickers ? f_sec(tickerinput02,tf02) : 0
+v03 = enable_screener and 3 <= max_screener_tickers ? f_sec(tickerinput03,tf03) : 0
+v04 = enable_screener and 4 <= max_screener_tickers ? f_sec(tickerinput04,tf04) : 0
+v05 = enable_screener and 5 <= max_screener_tickers ? f_sec(tickerinput05,tf05) : 0
+v06 = enable_screener and 6 <= max_screener_tickers ? f_sec(tickerinput06,tf06) : 0
+v07 = enable_screener and 7 <= max_screener_tickers ? f_sec(tickerinput07,tf07) : 0
+v08 = enable_screener and 8 <= max_screener_tickers ? f_sec(tickerinput08,tf08) : 0
+v09 = enable_screener and 9 <= max_screener_tickers ? f_sec(tickerinput09,tf09) : 0
+v10 = enable_screener and 10 <= max_screener_tickers ? f_sec(tickerinput10,tf10) : 0
+v11 = enable_screener and 11 <= max_screener_tickers ? f_sec(tickerinput11,tf11) : 0
+v12 = enable_screener and 12 <= max_screener_tickers ? f_sec(tickerinput12,tf12) : 0
+v13 = enable_screener and 13 <= max_screener_tickers ? f_sec(tickerinput13,tf13) : 0
+v14 = enable_screener and 14 <= max_screener_tickers ? f_sec(tickerinput14,tf14) : 0
+v15 = enable_screener and 15 <= max_screener_tickers ? f_sec(tickerinput15,tf15) : 0
+v16 = enable_screener and 16 <= max_screener_tickers ? f_sec(tickerinput16,tf16) : 0
+v17 = enable_screener and 17 <= max_screener_tickers ? f_sec(tickerinput17,tf17) : 0
+v18 = enable_screener and 18 <= max_screener_tickers ? f_sec(tickerinput18,tf18) : 0
+v19 = enable_screener and 19 <= max_screener_tickers ? f_sec(tickerinput19,tf19) : 0
+v20 = enable_screener and 20 <= max_screener_tickers ? f_sec(tickerinput20,tf20) : 0
+
+var table scr_table = table.new(table_position_input,3,21,bgcolor=color.new(color.black,100),border_color=color.new(color.gray,50),border_width=1)
+vals = array.from(v01,v02,v03,v04,v05,v06,v07,v08,v09,v10,v11,v12,v13,v14,v15,v16,v17,v18,v19,v20)
+
+var tickers = array.from(
+ tickerinput01, tickerinput02, tickerinput03, tickerinput04, tickerinput05,
+ tickerinput06, tickerinput07, tickerinput08, tickerinput09, tickerinput10,
+ tickerinput11, tickerinput12, tickerinput13, tickerinput14, tickerinput15,
+ tickerinput16, tickerinput17, tickerinput18, tickerinput19, tickerinput20)
+
+getTicker(i) =>
+    array.get(tickers, i)
+
+if barstate.islast and enable_screener
+    table.cell(scr_table,0,0,"𝐓𝐈𝐂𝐊𝐄𝐑",text_color=color.white, text_size = table_text_size_input, bgcolor=color.new(#363a45,70))
+    table.cell(scr_table,1,0,"𝗕&𝗦",text_color=color.white, text_size = table_text_size_input, bgcolor=color.new(#363a45,70))
+    table.cell(scr_table,2,0,"𝐃𝐈𝐕",text_color=color.white, text_size = table_text_size_input, bgcolor=color.new(#363a45,70))
+    for i=0 to max_screener_tickers-1
+        val = array.get(vals, i)
+        if show_sig_in_table
+            bull=decode_buy(val)
+            bear=decode_sell(val)
+            sig=bull?"▲":bear?"▼":" "
+            sig_color=bull?color.lime:bear?color.red:#363a45
+            table.cell(scr_table,1,i+1,sig,text_color=sig_color, text_size = table_text_size_input, bgcolor=bull ? color.new(color.lime, 80) : bear ? color.new(color.red, 80) : color.new(#363a45,100))
+        if show_div_in_table
+            bdiv=decode_bull_div(val)
+            sdiv=decode_bear_div(val)
+            div=bdiv?"▲":sdiv?"▼":" "
+            div_color=bdiv?color.lime:sdiv?color.red:#363a45
+            table.cell(scr_table,2,i+1,div,text_color=div_color, text_size = table_text_size_input, bgcolor=bdiv ? color.new(color.lime, 80) : sdiv ? color.new(color.red, 80) : color.new(#363a45,100))
+        table.cell(scr_table,0,i+1,syminfo.ticker(getTicker(i)),text_color=color.white, text_size = table_text_size_input)
+
+var label screener_label = na
+
+if barstate.islast and showlabel
+    if na(screener_label)
+        screener_label := label.new(bar_index, close, "", style=label.style_label_left, color=color.new(#62656d,90), textcolor=color.new(#dbdbdb,10))
+    txt="🔥 SIGNAL \n"
+    for i=0 to max_screener_tickers-1
+        val = array.get(vals, i)
+        if decode_buy(val)
+            txt:=txt+"LONG  "+syminfo.ticker(getTicker(i))+"\n"
+        else if decode_sell(val)
+            txt:=txt+"SHORT "+syminfo.ticker(getTicker(i))+"\n"
+    label.set_text(screener_label,txt)
+    label.set_xy(screener_label,bar_index+label_offset,close)
+
+alertcondition(Buy_Signal,title="LONG",message="LONG: Potential bullish reversal on {{ticker}}")
+alertcondition(Sell_Signal,title="SHORT",message="SHORT: Potential bearish reversal on {{ticker}}")
+
+
+
+
+
+
+
+// ══════════════════════════════════════════════════════════════════════
+// НАСТРОЙКИ
+// ══════════════════════════════════════════════════════════════════════
+g_dash = "═══ Dashboard ═══"
+i_dashPos       = input.string("Bottom Right", "Позиция Dashboard", options=["Top Right", "Top Left", "Bottom Right", "Bottom Left"], group=g_dash)
+i_historyLen    = input.int(50, "Кол-во сигналов для статистики", minval=10, maxval=200, group=g_dash)
+i_showHistory   = input.bool(true, "Показывать историю сигналов", group=g_dash)
+i_showWinRate   = input.bool(true, "Показывать винрейт", group=g_dash)
+i_historyLabels = input.int(10, "Макс. лейблов истории на графике", minval=1, maxval=30, group=g_dash)
+
+g_sig = "═══ Параметры сигнала (должны совпадать с Part 1) ═══"
+i_minScore2     = input.int(7, "Мин. Score для сигнала", minval=1, maxval=15, group=g_sig)
+i_cooldown2     = input.int(10, "Cooldown между сигналами", minval=1, group=g_sig)
+i_cooldownDir2  = input.bool(true, "Раздельный cooldown по направлению", group=g_sig)
+i_minRR2        = input.float(2.0, "Мин. R:R", step=0.1, group=g_sig)
+i_tp1RR2        = input.float(2.0, "TP1 R:R", step=0.1, group=g_sig)
+i_tp2RR2        = input.float(3.0, "TP2 R:R", step=0.1, group=g_sig)
+
+g_struct2 = "═══ Structure ═══"
+i_swingLen2     = input.int(5, "Swing Length", minval=2, maxval=20, group=g_struct2)
+i_emaFast2      = input.int(50, "EMA Fast", group=g_struct2)
+i_emaSlow2      = input.int(200, "EMA Slow", group=g_struct2)
+
+g_ob2 = "═══ Order Blocks ═══"
+i_obDisp2       = input.float(1.5, "Displacement ATR mult", step=0.1, group=g_ob2)
+
+g_fvg2 = "═══ FVG ═══"
+i_fvgMin2       = input.float(0.3, "Мин. размер FVG (ATR mult)", step=0.1, group=g_fvg2)
+
+g_liq2 = "═══ Liquidity ═══"
+i_sweepBars2    = input.int(3, "Multi-bar sweep макс.", minval=1, maxval=10, group=g_liq2)
+i_volMult2      = input.float(1.3, "Volume mult", step=0.1, group=g_liq2)
+i_volFilter2    = input.bool(true, "Volume фильтр", group=g_liq2)
+
+g_kz2 = "═══ Kill Zones ═══"
+i_useKZ2        = input.bool(true, "Фильтр KZ", group=g_kz2)
+i_kzLondon2     = input.bool(true, "London", group=g_kz2)
+i_kzNY2         = input.bool(true, "NY", group=g_kz2)
+i_kzAsian2      = input.bool(false, "Asian", group=g_kz2)
+
+g_htf2 = "═══ MTF ═══"
+i_htf1_2        = input.timeframe("60", "HTF 1", group=g_htf2)
+i_htf2_2        = input.timeframe("240", "HTF 2", group=g_htf2)
+i_htf3_2        = input.timeframe("D", "HTF 3", group=g_htf2)
+
+g_entry2 = "═══ Паттерны входа ═══"
+i_pinbar2       = input.bool(true, "Пинбар", group=g_entry2)
+i_engulf2       = input.bool(true, "Поглощение", group=g_entry2)
+i_turtleSoup2   = input.bool(true, "Turtle Soup", group=g_entry2)
+i_insideBar2    = input.bool(true, "Inside Bar Breakout", group=g_entry2)
+i_spring2       = input.bool(true, "Spring / Upthrust", group=g_entry2)
+
+g_risk2 = "═══ Риск ═══"
+i_slMode2       = input.string("За Swing", "Режим SL", options=["За Swing", "ATR"], group=g_risk2)
+i_slATRmult2    = input.float(1.5, "SL ATR mult", step=0.1, group=g_risk2)
+i_slBuffer2     = input.float(0.1, "SL буфер (% ATR)", step=0.01, group=g_risk2)
+
+g_score2 = "═══ Scoring (веса) ═══"
+i_w_htf2        = input.int(2, "Вес: HTF тренд", minval=0, maxval=5, group=g_score2)
+i_w_bos2        = input.int(2, "Вес: BOS/CHoCH", minval=0, maxval=5, group=g_score2)
+i_w_ote2        = input.int(2, "Вес: OTE зона", minval=0, maxval=5, group=g_score2)
+i_w_discount2   = input.int(1, "Вес: Discount/Premium", minval=0, maxval=5, group=g_score2)
+i_w_ob2         = input.int(2, "Вес: Order Block", minval=0, maxval=5, group=g_score2)
+i_w_fvg2        = input.int(1, "Вес: FVG", minval=0, maxval=5, group=g_score2)
+i_w_sweep2      = input.int(2, "Вес: Liquidity Sweep", minval=0, maxval=5, group=g_score2)
+i_w_kz2         = input.int(1, "Вес: Kill Zone", minval=0, maxval=5, group=g_score2)
+i_w_vol2        = input.int(1, "Вес: Volume", minval=0, maxval=5, group=g_score2)
+i_w_pattern2    = input.int(1, "Вес: Entry Pattern", minval=0, maxval=5, group=g_score2)
+
+// ══════════════════════════════════════════════════════════════════════
+// ПЕРЕСЧЁТ СИГНАЛОВ (идентичная логика Part 1)
+// ══════════════════════════════════════════════════════════════════════
+
+atr14 = ta.atr(14)
+
+// --- MTF (без repaint) ---
+ef1 = request.security(syminfo.tickerid, i_htf1_2, ta.ema(close, i_emaFast2), lookahead=barmerge.lookahead_off)
+es1 = request.security(syminfo.tickerid, i_htf1_2, ta.ema(close, i_emaSlow2), lookahead=barmerge.lookahead_off)
+ef2 = request.security(syminfo.tickerid, i_htf2_2, ta.ema(close, i_emaFast2), lookahead=barmerge.lookahead_off)
+es2 = request.security(syminfo.tickerid, i_htf2_2, ta.ema(close, i_emaSlow2), lookahead=barmerge.lookahead_off)
+ef3 = request.security(syminfo.tickerid, i_htf3_2, ta.ema(close, i_emaFast2), lookahead=barmerge.lookahead_off)
+es3 = request.security(syminfo.tickerid, i_htf3_2, ta.ema(close, i_emaSlow2), lookahead=barmerge.lookahead_off)
+
+t1 = nz(ef1[1]) > nz(es1[1]) ? 1 : nz(ef1[1]) < nz(es1[1]) ? -1 : 0
+t2 = nz(ef2[1]) > nz(es2[1]) ? 1 : nz(ef2[1]) < nz(es2[1]) ? -1 : 0
+t3 = nz(ef3[1]) > nz(es3[1]) ? 1 : nz(ef3[1]) < nz(es3[1]) ? -1 : 0
+
+htfBull = t1 == 1 and t2 == 1 and t3 == 1
+htfBear = t1 == -1 and t2 == -1 and t3 == -1
+htfBullPartial = (t1 == 1 ? 1 : 0) + (t2 == 1 ? 1 : 0) + (t3 == 1 ? 1 : 0) >= 2
+htfBearPartial = (t1 == -1 ? 1 : 0) + (t2 == -1 ? 1 : 0) + (t3 == -1 ? 1 : 0) >= 2
+
+// --- Swing — ИСПРАВЛЕНО: идентичная BOS/CHoCH логика ---
+swH = ta.pivothigh(high, i_swingLen2, i_swingLen2)
+swL = ta.pivotlow(low, i_swingLen2, i_swingLen2)
+
+var float lSH = na
+var float lSL = na
+var float pSH = na
+var float pSL = na
+var int sTrend = 0
+
+if not na(swH)
+    pSH := lSH
+    lSH := swH
+if not na(swL)
+    pSL := lSL
+    lSL := swL
+
+var bool bos2 = false
+var bool choch2 = false
+var int bosD2 = 0
+var int chochD2 = 0
+bos2 := false
+choch2 := false
+bosD2 := 0
+chochD2 := 0
+
+// ИСПРАВЛЕНО: идентичная логика Part 1 — CHoCH приоритет над BOS
+if not na(lSH) and not na(lSL)
+    if close > lSH
+        if sTrend == -1
+            choch2 := true
+            chochD2 := 1
+            sTrend := 1
+        else if sTrend == 1
+            bos2 := true
+            bosD2 := 1
+        else
+            bos2 := true
+            bosD2 := 1
+            sTrend := 1
+    else if close < lSL
+        if sTrend == 1
+            choch2 := true
+            chochD2 := -1
+            sTrend := -1
+        else if sTrend == -1
+            bos2 := true
+            bosD2 := -1
+        else
+            bos2 := true
+            bosD2 := -1
+            sTrend := -1
+
+// --- OB зоны (упрощённый трекинг для scoring) ---
+// ИСПРАВЛЕНО: отслеживаем нахождение цены в зоне OB, а не только формирование
+type OBzone
+    float top
+    float bottom
+    int   startBar
+    int   dir
+    bool  mitigated
+
+var array<OBzone> obZones = array.new<OBzone>()
+
+dispThr = atr14 * i_obDisp2
+bullOBform = close[1] < open[1] and close > open and (close - open) > dispThr and close > high[1]
+bearOBform = close[1] > open[1] and close < open and (open - close) > dispThr and close < low[1]
+
+if bullOBform
+    newOB = OBzone.new(math.max(open[1], close[1]), math.min(open[1], close[1]), bar_index - 1, 1, false)
+    array.push(obZones, newOB)
+    if array.size(obZones) > 20
+        array.shift(obZones)
+
+if bearOBform
+    newOB = OBzone.new(math.max(open[1], close[1]), math.min(open[1], close[1]), bar_index - 1, -1, false)
+    array.push(obZones, newOB)
+    if array.size(obZones) > 20
+        array.shift(obZones)
+
+// ИСПРАВЛЕНО: проверяем нахождение цены В ЗОНЕ OB
+var bool inBullOBzone = false
+var bool inBearOBzone = false
+inBullOBzone := false
+inBearOBzone := false
+
+if array.size(obZones) > 0
+    for i = array.size(obZones) - 1 to 0
+        ob = array.get(obZones, i)
+        if ob.mitigated
+            continue
+        if bar_index - ob.startBar > 100
+            ob.mitigated := true
+            continue
+        priceInZone = low <= ob.top and high >= ob.bottom
+        if ob.dir == 1 and priceInZone
+            if close < ob.bottom
+                ob.mitigated := true
+            else
+                inBullOBzone := true
+        else if ob.dir == -1 and priceInZone
+            if close > ob.top
+                ob.mitigated := true
+            else
+                inBearOBzone := true
+
+// --- FVG зоны (трекинг для scoring) ---
+type FVGzone
+    float top
+    float bottom
+    int   startBar
+    int   dir
+    bool  filled
+
+var array<FVGzone> fvgZones = array.new<FVGzone>()
+
+bullFVGform = low > high[2] and (low - high[2]) > atr14 * i_fvgMin2
+bearFVGform = high < low[2] and (low[2] - high) > atr14 * i_fvgMin2
+
+if bullFVGform
+    newFVG = FVGzone.new(low, high[2], bar_index - 1, 1, false)
+    array.push(fvgZones, newFVG)
+    if array.size(fvgZones) > 20
+        array.shift(fvgZones)
+
+if bearFVGform
+    newFVG = FVGzone.new(low[2], high, bar_index - 1, -1, false)
+    array.push(fvgZones, newFVG)
+    if array.size(fvgZones) > 20
+        array.shift(fvgZones)
+
+// ИСПРАВЛЕНО: проверяем нахождение цены В ЗОНЕ FVG
+var bool inBullFVGzone = false
+var bool inBearFVGzone = false
+inBullFVGzone := false
+inBearFVGzone := false
+
+if array.size(fvgZones) > 0
+    for i = array.size(fvgZones) - 1 to 0
+        fvg = array.get(fvgZones, i)
+        if fvg.filled
+            continue
+        if bar_index - fvg.startBar > 80
+            fvg.filled := true
+            continue
+        priceInZone = low <= fvg.top and high >= fvg.bottom
+        if fvg.dir == 1 and priceInZone
+            if close < fvg.bottom
+                fvg.filled := true
+            else
+                inBullFVGzone := true
+        else if fvg.dir == -1 and priceInZone
+            if close > fvg.top
+                fvg.filled := true
+            else
+                inBearFVGzone := true
+
+// --- Sweep ---
+var bool swpH = false
+var bool swpL = false
+swpH := false
+swpL := false
+volSMA = ta.sma(volume, 20)
+vSpike = volume > volSMA * i_volMult2
+
+if not na(lSH)
+    for j = 0 to i_sweepBars2 - 1
+        if high[j] > lSH and close < lSH
+            swpH := true
+            break
+if not na(lSL)
+    for j = 0 to i_sweepBars2 - 1
+        if low[j] < lSL and close > lSL
+            swpL := true
+            break
+
+swpHc = swpH and (not i_volFilter2 or vSpike)
+swpLc = swpL and (not i_volFilter2 or vSpike)
+
+// --- Fibonacci ---
+sRange = nz(lSH) - nz(lSL)
+f50 = nz(lSL) + sRange * 0.5
+inDisc = close < f50
+inPrem = close > f50
+// ИСПРАВЛЕНО: корректные OTE зоны
+inOTE_l = close >= (nz(lSL) + sRange * 0.214) and close <= (nz(lSL) + sRange * 0.382) and inDisc
+inOTE_s = close >= (nz(lSL) + sRange * 0.618) and close <= (nz(lSL) + sRange * 0.786) and inPrem
+
+// --- KZ ---
+utcH = hour(time, "UTC")
+inLon = utcH >= 7 and utcH < 11
+inNY  = utcH >= 12 and utcH < 16
+inAs  = utcH >= 0 and utcH < 8
+inKZ  = (i_kzLondon2 and inLon) or (i_kzNY2 and inNY) or (i_kzAsian2 and inAs)
+kzOK  = not i_useKZ2 or inKZ
+
+// --- Patterns — ИСПРАВЛЕНО: добавлены все паттерны ---
+bodyS = math.abs(close - open)
+lWick = math.min(close, open) - low
+uWick = high - math.max(close, open)
+cRange = high - low
+
+bPin = i_pinbar2 and lWick > bodyS * 2 and lWick > uWick * 2 and cRange > atr14 * 0.5
+sPin = i_pinbar2 and uWick > bodyS * 2 and uWick > lWick * 2 and cRange > atr14 * 0.5
+bEng = i_engulf2 and close > open and close[1] < open[1] and close > open[1] and open < close[1] and bodyS > math.abs(close[1] - open[1])
+sEng = i_engulf2 and close < open and close[1] > open[1] and close < open[1] and open > close[1] and bodyS > math.abs(close[1] - open[1])
+bTurt = i_turtleSoup2 and swpLc and close > open and bodyS > atr14 * 0.3
+sTurt = i_turtleSoup2 and swpHc and close < open and bodyS > atr14 * 0.3
+
+// Inside Bar Breakout
+isIB = high[1] <= high[2] and low[1] >= low[2]
+bIBbreak = i_insideBar2 and isIB and close > high[1] and close > open
+sIBbreak = i_insideBar2 and isIB and close < low[1] and close < open
+
+// Spring / Upthrust
+bSpring = i_spring2 and not na(lSL) and low < lSL and close > lSL and close > open
+sUpthrust = i_spring2 and not na(lSH) and high > lSH and close < lSH and close < open
+
+bullPat = bPin or bEng or bTurt or bIBbreak or bSpring
+bearPat = sPin or sEng or sTurt or sIBbreak or sUpthrust
+
+// --- Scoring — ИСПРАВЛЕНО: идентично Part 1 ---
+scL = 0
+scS = 0
+
+// HTF
+if htfBull
+    scL += i_w_htf2
+else if htfBullPartial
+    scL += int(math.max(1, math.round(i_w_htf2 / 2.0)))
+if htfBear
+    scS += i_w_htf2
+else if htfBearPartial
+    scS += int(math.max(1, math.round(i_w_htf2 / 2.0)))
+
+// BOS/CHoCH
+if (bos2 and bosD2 == 1) or (choch2 and chochD2 == 1)
+    scL += i_w_bos2
+if (bos2 and bosD2 == -1) or (choch2 and chochD2 == -1)
+    scS += i_w_bos2
+
+// OTE / Discount-Premium
+if inOTE_l
+    scL += i_w_ote2
+else if inDisc
+    scL += i_w_discount2
+if inOTE_s
+    scS += i_w_ote2
+else if inPrem
+    scS += i_w_discount2
+
+// ИСПРАВЛЕНО: OB — нахождение в зоне, а не формирование
+if inBullOBzone
+    scL += i_w_ob2
+if inBearOBzone
+    scS += i_w_ob2
+
+// ИСПРАВЛЕНО: FVG — нахождение в зоне
+if inBullFVGzone
+    scL += i_w_fvg2
+if inBearFVGzone
+    scS += i_w_fvg2
+
+// Sweep
+if swpLc
+    scL += i_w_sweep2
+if swpHc
+    scS += i_w_sweep2
+
+// KZ — ИСПРАВЛЕНО: учитываем направление тренда
+if kzOK and i_useKZ2
+    if sTrend >= 0
+        scL += i_w_kz2
+    if sTrend <= 0
+        scS += i_w_kz2
+
+// Volume — ИСПРАВЛЕНО: только при наличии паттерна
+if vSpike and bullPat
+    scL += i_w_vol2
+if vSpike and bearPat
+    scS += i_w_vol2
+
+// Pattern
+if bullPat
+    scL += i_w_pattern2
+if bearPat
+    scS += i_w_pattern2
+
+// --- SL/TP — ИСПРАВЛЕНО: поддержка режима ATR ---
+slBuffer2 = atr14 * i_slBuffer2
+float slL = na
+float slS = na
+
+if i_slMode2 == "За Swing"
+    slL := nz(lSL, low - atr14) - slBuffer2
+    slS := nz(lSH, high + atr14) + slBuffer2
+else
+    slL := close - atr14 * i_slATRmult2
+    slS := close + atr14 * i_slATRmult2
+
+rL = close - slL
+rS = slS - close
+tp1L = close + rL * i_tp1RR2
+tp1S = close - rS * i_tp1RR2
+
+nearTargL = nz(lSH, tp1L)
+nearTargS = nz(lSL, tp1S)
+rrL = rL > 0 ? (nearTargL - close) / rL : 0.0
+rrS = rS > 0 ? (close - nearTargS) / rS : 0.0
+
+// --- Cooldown — ИСПРАВЛЕНО: раздельный по направлению ---
+var int lastLB2 = -9999
+var int lastSB2 = -9999
+
+cdL = i_cooldownDir2 ? (bar_index - lastLB2 >= i_cooldown2) : (bar_index - math.max(lastLB2, lastSB2) >= i_cooldown2)
+cdS = i_cooldownDir2 ? (bar_index - lastSB2 >= i_cooldown2) : (bar_index - math.max(lastLB2, lastSB2) >= i_cooldown2)
+
+sigL = scL >= i_minScore2 and bullPat and kzOK and rrL >= i_minRR2 and cdL
+sigS = scS >= i_minScore2 and bearPat and kzOK and rrS >= i_minRR2 and cdS
+
+if sigL
+    lastLB2 := bar_index
+if sigS
+    lastSB2 := bar_index
+
+// ══════════════════════════════════════════════════════════════════════
+// МОДУЛЬ: ТРЕКИНГ РЕЗУЛЬТАТОВ — ИСПРАВЛЕНО
+// ══════════════════════════════════════════════════════════════════════
+
+var array<int>   sigDirs    = array.new_int(0)
+var array<float> sigPrices  = array.new_float(0)
+var array<float> sigSLs     = array.new_float(0)
+var array<float> sigTP1s    = array.new_float(0)
+var array<int>   sigBars    = array.new_int(0)
+var array<int>   sigResults = array.new_int(0)
+var array<float> sigScores  = array.new_float(0)
+
+if sigL
+    array.push(sigDirs, 1)
+    array.push(sigPrices, close)
+    array.push(sigSLs, slL)
+    array.push(sigTP1s, tp1L)
+    array.push(sigBars, bar_index)
+    array.push(sigResults, 0)
+    array.push(sigScores, float(scL))
+    if array.size(sigDirs) > i_historyLen
+        array.shift(sigDirs)
+        array.shift(sigPrices)
+        array.shift(sigSLs)
+        array.shift(sigTP1s)
+        array.shift(sigBars)
+        array.shift(sigResults)
+        array.shift(sigScores)
+
+if sigS
+    array.push(sigDirs, -1)
+    array.push(sigPrices, close)
+    array.push(sigSLs, slS)
+    array.push(sigTP1s, tp1S)
+    array.push(sigBars, bar_index)
+    array.push(sigResults, 0)
+    array.push(sigScores, float(scS))
+    if array.size(sigDirs) > i_historyLen
+        array.shift(sigDirs)
+        array.shift(sigPrices)
+        array.shift(sigSLs)
+        array.shift(sigTP1s)
+        array.shift(sigBars)
+        array.shift(sigResults)
+        array.shift(sigScores)
+
+// --- Проверка исходов ---
+if array.size(sigDirs) > 0
+    for i = 0 to array.size(sigDirs) - 1
+        if array.get(sigResults, i) == 0
+            dir = array.get(sigDirs, i)
+            sl  = array.get(sigSLs, i)
+            tp  = array.get(sigTP1s, i)
+            if dir == 1
+                if low <= sl
+                    array.set(sigResults, i, -1)
+                else if high >= tp
+                    array.set(sigResults, i, 1)
+            else
+                if high >= sl
+                    array.set(sigResults, i, -1)
+                else if low <= tp
+                    array.set(sigResults, i, 1)
+
+// --- ИСПРАВЛЕНО: Подсчёт статистики (float division) ---
+totalSigs = array.size(sigDirs)
+var int wins       = 0
+var int losses     = 0
+var int openSigs   = 0
+wins      := 0
+losses    := 0
+openSigs  := 0
+
+if totalSigs > 0
+    for i = 0 to totalSigs - 1
+        r = array.get(sigResults, i)
+        if r == 1
+            wins += 1
+        else if r == -1
+            losses += 1
+        else
+            openSigs += 1
+
+closedSigs = wins + losses
+// ИСПРАВЛЕНО: float division вместо int division
+winRate = closedSigs > 0 ? (float(wins) / float(closedSigs)) * 100.0 : 0.0
+
+// --- Статистика по направлению ---
+var int longWins = 0
+var int longLosses = 0
+var int shortWins = 0
+var int shortLosses = 0
+longWins := 0
+longLosses := 0
+shortWins := 0
+shortLosses := 0
+
+if totalSigs > 0
+    for i = 0 to totalSigs - 1
+        dir = array.get(sigDirs, i)
+        res = array.get(sigResults, i)
+        if dir == 1
+            if res == 1
+                longWins += 1
+            else if res == -1
+                longLosses += 1
+        else
+            if res == 1
+                shortWins += 1
+            else if res == -1
+                shortLosses += 1
+
+longTotal = longWins + longLosses
+shortTotal = shortWins + shortLosses
+// ИСПРАВЛЕНО: float division
+longWR  = longTotal > 0 ? (float(longWins) / float(longTotal)) * 100.0 : 0.0
+shortWR = shortTotal > 0 ? (float(shortWins) / float(shortTotal)) * 100.0 : 0.0
+
+// --- Средний Score ---
+sumScW = 0.0
+sumScL = 0.0
+cntW = 0
+cntL = 0
+
+if totalSigs > 0
+    for i = 0 to totalSigs - 1
+        res = array.get(sigResults, i)
+        sc  = array.get(sigScores, i)
+        if res == 1
+            sumScW += sc
+            cntW += 1
+        else if res == -1
+            sumScL += sc
+            cntL += 1
+
+avgScoreWin  = cntW > 0 ? sumScW / float(cntW) : 0.0
+avgScoreLoss = cntL > 0 ? sumScL / float(cntL) : 0.0
+
+// --- Profit Factor ---
+profitFactor = losses > 0 ? float(wins) * i_tp1RR2 / float(losses) : float(wins) * i_tp1RR2
+// Expected value per trade
+expectedValue = closedSigs > 0 ? (float(wins) * i_tp1RR2 - float(losses)) / float(closedSigs) : 0.0
+
+// ══════════════════════════════════════════════════════════════════════
+// DASHBOARD TABLE — РАСШИРЕН
+// ══════════════════════════════════════════════════════════════════════
+
+dashPosition = switch i_dashPos
+    "Top Right"    => position.top_right
+    "Top Left"     => position.top_left
+    "Bottom Left"  => position.bottom_left
+    => position.bottom_right
+
+if barstate.islast and i_showWinRate
+    var table dash = table.new(dashPosition, 3, 17, bgcolor=color.new(color.black, 10), border_width=1, border_color=color.new(color.gray, 40), frame_width=2, frame_color=color.new(color.blue, 30))
+    
+    // --- Заголовок ---
+    table.cell(dash, 0, 0, "📊 SMC DASHBOARD", text_color=color.white, text_size=size.normal, bgcolor=color.new(color.blue, 20))
+    table.cell(dash, 1, 0, "", bgcolor=color.new(color.blue, 20))
+    table.cell(dash, 2, 0, "v2.0", text_color=color.gray, text_size=size.small, bgcolor=color.new(color.blue, 20))
+    
+    // --- Общая статистика ---
+    table.cell(dash, 0, 1, "Всего сигналов", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 1, str.tostring(totalSigs), text_color=color.white, text_size=size.small)
+    table.cell(dash, 2, 1, "Open: " + str.tostring(openSigs), text_color=color.yellow, text_size=size.small)
+    
+    table.cell(dash, 0, 2, "Закрыто", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 2, str.tostring(closedSigs), text_color=color.white, text_size=size.small)
+    table.cell(dash, 2, 2, "W:" + str.tostring(wins) + " L:" + str.tostring(losses), text_color=color.white, text_size=size.small)
+    
+    // --- Win Rate ---
+    wrColor = winRate >= 60 ? color.lime : winRate >= 45 ? color.yellow : color.red
+    table.cell(dash, 0, 3, "═ WIN RATE ═", text_color=color.white, text_size=size.small, bgcolor=color.new(color.teal, 40))
+    table.cell(dash, 1, 3, str.tostring(winRate, "#.#") + "%", text_color=wrColor, text_size=size.normal, bgcolor=color.new(color.teal, 40))
+    table.cell(dash, 2, 3, closedSigs >= 10 ? "✅ Valid" : "⚠️ Low N", text_color=closedSigs >= 10 ? color.lime : color.orange, text_size=size.small, bgcolor=color.new(color.teal, 40))
+    
+    // --- По направлению ---
+    table.cell(dash, 0, 4, "Long WR", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 4, str.tostring(longWR, "#.#") + "%", text_color=longWR >= 50 ? color.lime : color.red, text_size=size.small)
+    table.cell(dash, 2, 4, str.tostring(longTotal) + " trades", text_color=color.gray, text_size=size.small)
+    
+    table.cell(dash, 0, 5, "Short WR", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 5, str.tostring(shortWR, "#.#") + "%", text_color=shortWR >= 50 ? color.lime : color.red, text_size=size.small)
+    table.cell(dash, 2, 5, str.tostring(shortTotal) + " trades", text_color=color.gray, text_size=size.small)
+    
+    // --- Score Analysis ---
+    table.cell(dash, 0, 6, "═ SCORE ═", text_color=color.white, text_size=size.small, bgcolor=color.new(color.purple, 40))
+    table.cell(dash, 1, 6, "", bgcolor=color.new(color.purple, 40))
+    table.cell(dash, 2, 6, "", bgcolor=color.new(color.purple, 40))
+    
+    table.cell(dash, 0, 7, "Avg Score (Win)", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 7, str.tostring(avgScoreWin, "#.#"), text_color=color.lime, text_size=size.small)
+    table.cell(dash, 2, 7, "", text_size=size.small)
+    
+    table.cell(dash, 0, 8, "Avg Score (Loss)", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 8, str.tostring(avgScoreLoss, "#.#"), text_color=color.red, text_size=size.small)
+    table.cell(dash, 2, 8, "", text_size=size.small)
+    
+    // --- НОВОЕ: Profit Factor & Expected Value ---
+    table.cell(dash, 0, 9, "═ RISK STATS ═", text_color=color.white, text_size=size.small, bgcolor=color.new(color.maroon, 40))
+    table.cell(dash, 1, 9, "", bgcolor=color.new(color.maroon, 40))
+    table.cell(dash, 2, 9, "", bgcolor=color.new(color.maroon, 40))
+    
+    pfColor = profitFactor >= 1.5 ? color.lime : profitFactor >= 1.0 ? color.yellow : color.red
+    table.cell(dash, 0, 10, "Profit Factor", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 10, str.tostring(profitFactor, "#.##"), text_color=pfColor, text_size=size.small)
+    table.cell(dash, 2, 10, profitFactor >= 1.5 ? "✅ Good" : profitFactor >= 1.0 ? "⚠️ OK" : "❌ Bad", text_size=size.small, text_color=pfColor)
+    
+    evColor = expectedValue > 0 ? color.lime : color.red
+    table.cell(dash, 0, 11, "Expected Value", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 11, str.tostring(expectedValue, "#.##") + "R", text_color=evColor, text_size=size.small)
+    table.cell(dash, 2, 11, "", text_size=size.small)
+    
+    // --- Текущее состояние ---
+    table.cell(dash, 0, 12, "═ CURRENT ═", text_color=color.white, text_size=size.small, bgcolor=color.new(color.orange, 40))
+    table.cell(dash, 1, 12, "", bgcolor=color.new(color.orange, 40))
+    table.cell(dash, 2, 12, "", bgcolor=color.new(color.orange, 40))
+    
+    table.cell(dash, 0, 13, "Long Score", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 13, str.tostring(scL), text_color=scL >= i_minScore2 ? color.lime : color.gray, text_size=size.small)
+    table.cell(dash, 2, 13, scL >= i_minScore2 ? "✅ Ready" : "❌", text_color=scL >= i_minScore2 ? color.lime : color.red, text_size=size.small)
+    
+    table.cell(dash, 0, 14, "Short Score", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 14, str.tostring(scS), text_color=scS >= i_minScore2 ? color.lime : color.gray, text_size=size.small)
+    table.cell(dash, 2, 14, scS >= i_minScore2 ? "✅ Ready" : "❌", text_color=scS >= i_minScore2 ? color.lime : color.red, text_size=size.small)
+    
+    table.cell(dash, 0, 15, "R:R Long", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 15, "1:" + str.tostring(rrL, "#.#"), text_color=rrL >= i_minRR2 ? color.lime : color.red, text_size=size.small)
+    table.cell(dash, 2, 15, "", text_size=size.small)
+    
+    table.cell(dash, 0, 16, "R:R Short", text_color=color.silver, text_size=size.small)
+    table.cell(dash, 1, 16, "1:" + str.tostring(rrS, "#.#"), text_color=rrS >= i_minRR2 ? color.lime : color.red, text_size=size.small)
+    table.cell(dash, 2, 16, "", text_size=size.small)
+
+// ══════════════════════════════════════════════════════════════════════
+// ИСТОРИЯ СИГНАЛОВ — ИСПРАВЛЕНО (без дублирования лейблов)
+// Используем var array для хранения лейблов и удаляем старые
+// ══════════════════════════════════════════════════════════════════════
+
+var array<label> histLabels = array.new<label>(0)
+
+// Очищаем старые лейблы только на последнем баре перед перерисовкой
+if barstate.islast and i_showHistory and array.size(sigDirs) > 0
+    // Удаляем все предыдущие лейблы истории
+    if array.size(histLabels) > 0
+        for i = 0 to array.size(histLabels) - 1
+            lbl = array.get(histLabels, i)
+            if not na(lbl)
+                label.delete(lbl)
+        array.clear(histLabels)
+    
+    // Рисуем свежие лейблы для последних N сигналов
+    showN = math.min(array.size(sigDirs), i_historyLabels)
+    startIdx = math.max(0, array.size(sigDirs) - showN)
+    
+    for i = startIdx to array.size(sigDirs) - 1
+        dir   = array.get(sigDirs, i)
+        price = array.get(sigPrices, i)
+        res   = array.get(sigResults, i)
+        bIdx  = array.get(sigBars, i)
+        sc    = array.get(sigScores, i)
+        
+        resIcon = res == 1 ? "✅" : res == -1 ? "❌" : "⏳"
+        dirIcon = dir == 1 ? "🟢L" : "🔴S"
+        resClr  = res == 1 ? color.new(color.green, 20) : res == -1 ? color.new(color.red, 20) : color.new(color.gray, 30)
+        yPos    = dir == 1 ? price * 0.9985 : price * 1.0015
+        
+        newLbl = label.new(
+             bIdx, yPos,
+             dirIcon + " " + resIcon + "\n[" + str.tostring(int(sc)) + "]",
+             style    = dir == 1 ? label.style_label_up : label.style_label_down,
+             color    = resClr,
+             textcolor = color.white,
+             size     = size.tiny
+         )
+        array.push(histLabels, newLbl)
+
+// ══════════════════════════════════════════════════════════════════════
+// ALERTS — Part 2 (опциональные дополнительные алерты)
+// ══════════════════════════════════════════════════════════════════════
+
+alertcondition(sigL,  title="🟢 LONG (Dashboard)",  message="SMC Dashboard: LONG | Score={{plot(\"scL\")}} | {{ticker}} | {{close}} | {{interval}}")
+alertcondition(sigS,  title="🔴 SHORT (Dashboard)", message="SMC Dashboard: SHORT | Score={{plot(\"scS\")}} | {{ticker}} | {{close}} | {{interval}}")
+alertcondition(swpLc, title="⚠️ SSL Sweep (Dash)",  message="SMC Dashboard: Sell-Side Liquidity Swept | {{ticker}}")
+alertcondition(swpHc, title="⚠️ BSL Sweep (Dash)",  message="SMC Dashboard: Buy-Side Liquidity Swept | {{ticker}}")
+
+// Data window plots
+plot(scL,  "scL",  display=display.data_window)
+plot(scS,  "scS",  display=display.data_window)
+plot(rrL,  "rrL",  display=display.data_window)
+plot(rrS,  "rrS",  display=display.data_window)
+plot(winRate, "WinRate", display=display.data_window)
+
+
